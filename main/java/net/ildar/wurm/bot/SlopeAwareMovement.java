@@ -228,14 +228,14 @@ class SlopeAwareMovement {
         updateWorkPosition(targetX, targetY);
 
         if (!climbPlan.requiresClimb()) {
-            Utils.movePlayerBySteps(targetX, targetY, steps, duration);
+            Utils.movePlayerBySteps(targetX, targetY, stepsFor(distanceTo(targetX, targetY), steps), duration);
             return;
         }
 
         markRecovery(climbPlan.getRecoveryX(), climbPlan.getRecoveryY(), targetX, targetY);
         setClimbing(true);
         try {
-            Utils.movePlayerBySteps(targetX, targetY, steps, duration);
+            Utils.movePlayerBySteps(targetX, targetY, stepsFor(distanceTo(targetX, targetY), steps), duration);
         } catch (InterruptedException e) {
             stopClimbing();
             throw e;
@@ -245,7 +245,29 @@ class SlopeAwareMovement {
         }
     }
 
-    boolean recoverIfNeeded(float stamina, float damage, float staminaThreshold, long stepDuration) throws InterruptedException {
+    /** Longest jump of one position update, in metres: a longer walk is cut into more steps, never longer ones */
+    static final float MAX_STEP_LENGTH = 0.8f;
+
+    static int stepsFor(float distance, int minSteps) {
+        return Math.max(minSteps, (int) Math.ceil(distance / MAX_STEP_LENGTH));
+    }
+
+    private static float distanceTo(float x, float y) {
+        float dx = x - WurmHelper.hud.getWorld().getPlayerPosX();
+        float dy = y - WurmHelper.hud.getWorld().getPlayerPosY();
+        return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+
+    /** Walk to the point at one tile (4 m) per tileMillis, however far it is */
+    private static void walkTo(float x, float y, long tileMillis) throws InterruptedException {
+        float distance = distanceTo(x, y);
+        int steps = stepsFor(distance, 5);
+        long duration = Math.max(steps * 20L, (long) (tileMillis * distance / 4f));
+        Utils.movePlayerBySteps(x, y, steps, duration);
+    }
+
+    /** @param tileMillis how long the walk to the recovery spot and back takes for each tile of distance */
+    boolean recoverIfNeeded(float stamina, float damage, float staminaThreshold, long tileMillis) throws InterruptedException {
         if (!needsRecovery(stamina, damage, staminaThreshold))
             return false;
 
@@ -253,11 +275,11 @@ class SlopeAwareMovement {
         float workY = recoveryState.getWorkY();
         try {
             prepareForRecoveryMove();
-            Utils.movePlayerBySteps(recoveryState.getRecoveryX(), recoveryState.getRecoveryY(), 5, stepDuration);
+            walkTo(recoveryState.getRecoveryX(), recoveryState.getRecoveryY(), tileMillis);
             setClimbing(false);
             waitForRecovery();
             setClimbing(true);
-            Utils.movePlayerBySteps(workX, workY, 5, stepDuration);
+            walkTo(workX, workY, tileMillis);
         } catch (InterruptedException e) {
             stopClimbing();
             throw e;

@@ -23,7 +23,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class DiggerBot extends Bot{
     private final int STEPS = 5;
 
-    private long stepDuration;
     private volatile int clicks;
     private volatile WorkMode workMode;
     private volatile int diggingHeightLimit;
@@ -60,7 +59,6 @@ public class DiggerBot extends Bot{
         invalidCorners = ConcurrentHashMap.newKeySet();
         digAction = PlayerAction.DIG_TO_PILE;
         workMode = WorkMode.Unknown;
-        stepDuration = 1000;
         staminaThreshold = 0.95f;
         timeout = 500;
         clicks = Utils.getMaxActionNumber();
@@ -138,7 +136,7 @@ public class DiggerBot extends Bot{
                 if (progress == 0f && slopeMovement.recoverIfNeeded(
                         WurmHelper.hud.getWorld().getPlayer().getStamina(),
                         WurmHelper.hud.getWorld().getPlayer().getDamage(),
-                        staminaThreshold, stepDuration))
+                        staminaThreshold, areaAssistant.getStepTimeout()))
                     continue;
                 if (hasStamina(staminaThreshold) && progress == 0f) {
                     switch (workMode) {
@@ -158,7 +156,8 @@ public class DiggerBot extends Bot{
                                 if (validCornersExists())
                                     moveToNextTileCorner();
                                 else {
-                                    slopeMovement.moveTo(diggingTileInfo.x * 4 + 2, diggingTileInfo.y * 4 + 2, STEPS, stepDuration);
+                                    slopeMovement.moveTo(diggingTileInfo.x * 4 + 2, diggingTileInfo.y * 4 + 2, STEPS,
+                                            moveDuration(diggingTileInfo.x * 4 + 2, diggingTileInfo.y * 4 + 2));
                                     if (areaAssistant.areaTourActivated()) {
                                         while(areaAssistant.areaTourActivated()) {
                                             waitOnPause();
@@ -422,7 +421,15 @@ public class DiggerBot extends Bot{
             }
         }
         if (cornerFound)
-            slopeMovement.moveTo(destX * 4, destY * 4, STEPS, stepDuration);
+            slopeMovement.moveTo(destX * 4, destY * 4, STEPS, moveDuration(destX * 4, destY * 4));
+    }
+
+    /** How long walking from here to the point takes at the area speed, which is given per tile (4 m) */
+    private long moveDuration(float targetX, float targetY) {
+        float dx = targetX - WurmHelper.hud.getWorld().getPlayerPosX();
+        float dy = targetY - WurmHelper.hud.getWorld().getPlayerPosY();
+        float tiles = (float) Math.sqrt(dx * dx + dy * dy) / 4f;
+        return Math.max(STEPS * 20L, (long) (areaAssistant.getStepTimeout() * tiles));
     }
 
     private void toggleSurfaceMining() {

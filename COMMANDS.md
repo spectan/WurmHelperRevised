@@ -55,7 +55,7 @@ is turned on. See the README for the general usage.
 | Key | Name | Description |
 |---|---|---|
 | `area [<tiles ahead> <tiles to the right>]` | Area Mode | Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. While it is running, the same size (or no arguments) stops it and a different size resizes it |
-| `area_speed <tiles per second>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100). Default value is 1 tile per second. |
+| `area_speed <tiles per second\|walk>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100), or "walk" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed. |
 | `at` | Add Target | Add the inventory under the mouse cursor to identify fragments in |
 | `co` | Fragment Combining | Toggle fragment combining |
 | `ct` | Clear Targets | Clear inventories to identify fragments in |
@@ -173,7 +173,7 @@ is turned on. See the README for the general usage.
 | Key | Name | Description |
 |---|---|---|
 | `area [<tiles ahead> <tiles to the right>]` | Area Mode | Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. While it is running, the same size (or no arguments) stops it and a different size resizes it |
-| `area_speed <tiles per second>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100). Default value is 1 tile per second. |
+| `area_speed <tiles per second\|walk>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100), or "walk" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed. |
 | `c <clicks>` | Clicks | Set the amount of actions the bot will do each time |
 | `d [<height>]` | Dig | Dig until the specified height (in slopes) is reached. With a height it sets the height and turns digging on; without one it turns digging off |
 | `dtile [<height>]` | Tile Digging | Dig all 4 corners of the current tile until the specified height (in slopes) is reached. With a height it turns tile digging on; without one it turns it off |
@@ -193,7 +193,7 @@ is turned on. See the README for the general usage.
 |---|---|---|
 | `and <item name>` | Add Drop Item | Add item names to drop on the ground. Separate several names with commas |
 | `area [<tiles ahead> <tiles to the right>]` | Area Mode | Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. While it is running, the same size (or no arguments) stops it and a different size resizes it |
-| `area_speed <tiles per second>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100). Default value is 1 tile per second. |
+| `area_speed <tiles per second\|walk>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100), or "walk" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed. |
 | `c` | Cultivation | Toggle the dirt cultivation |
 | `d` | Dropping | Toggle the dropping of harvested items. Add item names to drop by "and" key |
 | `dl <count>` | Drop Limit | Set the drop limit, configured number of harvests won't be dropped |
@@ -228,7 +228,7 @@ is turned on. See the README for the general usage.
 | Key | Name | Description |
 |---|---|---|
 | `area [<tiles ahead> <tiles to the right>]` | Area Mode | Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. While it is running, the same size (or no arguments) stops it and a different size resizes it |
-| `area_speed <tiles per second>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100). Default value is 1 tile per second. |
+| `area_speed <tiles per second\|walk>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100), or "walk" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed. |
 | `b` | Botanizing | Toggle the botanizing |
 | `bt <type>` | Botanize Type | Set the botanizing type. Use the "btl" key to see the available types |
 | `btl` | Botanize Types | Show the list of botanizing types |
@@ -253,7 +253,7 @@ is turned on. See the README for the general usage.
 |---|---|---|
 | `aim <item name>[, <item name>...]` | Add Item | Add item name(s), separated by commas, to move into the containers along with sprouts |
 | `area [<tiles ahead> <tiles to the right>]` | Area Mode | Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. While it is running, the same size (or no arguments) stops it and a different size resizes it |
-| `area_speed <tiles per second>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100). Default value is 1 tile per second. |
+| `area_speed <tiles per second\|walk>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100), or "walk" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed. |
 | `asb <tree name>[, <tree name>...]` | Add Sprout Blacklist | Add tree type(s), separated by commas, to not pick sprouts from |
 | `atb <tree name>[, <tree name>...]` | Add Tree Blacklist | Add blacklisted tree type(s), separated by commas. Those trees are skipped |
 | `atw <tree name>[, <tree name>...]` | Add Tree Whitelist | Add whitelisted tree type(s), separated by commas. When the whitelist is not empty only those trees are processed |
@@ -463,7 +463,7 @@ is turned on. See the README for the general usage.
 | `a <age>` | Age Limit | Set minimal tree age for chopping by name or abbreviation, e.g. "oa" or "old" (see the "al" key). Chop all trees by default |
 | `al` | Age List | Show the tree ages and their abbreviations |
 | `area [<tiles ahead> <tiles to the right>]` | Area Mode | Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. While it is running, the same size (or no arguments) stops it and a different size resizes it |
-| `area_speed <tiles per second>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100). Default value is 1 tile per second. |
+| `area_speed <tiles per second\|walk>` | Area Speed | Set the moving speed for area mode in tiles per second (0.01 to 100), or "walk" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed. |
 | `b` | Bush Cutting | Toggle bush cutting. Enabled by default |
 | `c <clicks>` | Clicks | Set the number of chops queued each time |
 | `ch` | Chop Felled | Toggle chopping up the felled trees near the player with the same tool. Enabled by default |

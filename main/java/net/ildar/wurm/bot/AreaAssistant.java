@@ -10,7 +10,8 @@ class AreaAssistant {
 
     private volatile int moveAheadDistance = 3;//in tiles
     private volatile int moveRightDistance = 3;//in tiles
-    private volatile long stepTimeout = 1000;
+    /** Milliseconds per tile as set by the player; 0 means the player's own walking speed */
+    private volatile long stepTimeout = 0;
 
     private Bot bot;
     private volatile MoveStrategy moveStrategy = Utils::movePlayerBySteps;
@@ -40,7 +41,7 @@ class AreaAssistant {
         if (movedAhead < height - 1) {
             for (int tiles = 0; tiles < moveAheadDistance; tiles++) {
                 if (movedAhead >= height - 1) break;
-                moveStrategy.moveForward(4, STEPS_IN_MOVE, stepTimeout);
+                moveStrategy.moveForward(4, STEPS_IN_MOVE, getStepTimeout());
                 movedAhead++;
             }
         } else if (movedToRight < width - 1) {
@@ -51,7 +52,7 @@ class AreaAssistant {
             Thread.sleep(300);
             for (int tiles = 0; tiles < moveRightDistance; tiles++) {
                 if (movedToRight >= width - 1) break;
-                moveStrategy.moveForward(4, STEPS_IN_MOVE, stepTimeout);
+                moveStrategy.moveForward(4, STEPS_IN_MOVE, getStepTimeout());
                 movedToRight++;
             }
             if (turnedRight)
@@ -129,6 +130,30 @@ class AreaAssistant {
         startDirection = Math.round(WurmHelper.hud.getWorld().getPlayerRotX() / 90) % 4;
     }
 
+    /** Milliseconds a bot should take to cross one tile: the speed set with area_speed, else the player's walking speed */
+    long getStepTimeout() {
+        long set = stepTimeout;
+        return set > 0 ? set : walkingTileMillis();
+    }
+
+    /**
+     * Time to walk one tile (4 m) at the game's walking speed: 0.08 m per movement tick (24 ticks a second) times the
+     * player's speed modifier. Kept within a sane range in case the modifier is odd.
+     */
+    static long walkingTileMillis() {
+        float speedMod = 1f;
+        try {
+            Object checker = Utils.getField(WurmHelper.hud.getWorld().getPlayer(), "movementChecker");
+            speedMod = (Float) checker.getClass().getMethod("getSpeedMod").invoke(checker);
+        } catch (Exception | LinkageError e) {
+            // no player yet, or the client changed: plain walking speed
+        }
+        if (!(speedMod > 0.05f))
+            speedMod = 1f;
+        float metresPerSecond = 0.08f * 24f * speedMod;
+        return Math.max(1000L, Math.min(6000L, (long) (4000f / metresPerSecond)));
+    }
+
     void setMoveAheadDistance(int moveAheadDistance) {
         this.moveAheadDistance = moveAheadDistance;
     }
@@ -192,6 +217,11 @@ class AreaAssistant {
     }
 
     private void setAreaModeSpeed(String[] input) {
+        if (input != null && input.length == 1 && input[0].equalsIgnoreCase("walk")) {
+            this.stepTimeout = 0;
+            Utils.consolePrint("Area mode now moves at the player's walking speed");
+            return;
+        }
         Float speed = bot.parseFloatArg(input, InputKey.area_speed, 0.01f, 100f);
         if (speed == null)
             return;
@@ -207,13 +237,15 @@ class AreaAssistant {
             lines.add(String.format("Area mode: on (%d tiles ahead x %d tiles to the right)", height, width));
         else
             lines.add("Area mode: off");
-        lines.add(String.format("Area speed: %.2f tiles per second", 1000f / stepTimeout));
+        lines.add(stepTimeout > 0
+                ? String.format("Area speed: %.2f tiles per second", 1000f / stepTimeout)
+                : String.format("Area speed: walking speed (%.2f tiles per second)", 1000f / walkingTileMillis()));
     }
 
     private enum InputKey implements Bot.InputKey {
         area("Area Mode", "Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. " +
                 "While it is running, the same size (or no arguments) stops it and a different size resizes it", "[<tiles ahead> <tiles to the right>]"),
-        area_speed("Area Speed", "Set the moving speed for area mode in tiles per second (0.01 to 100). Default value is 1 tile per second.", "<tiles per second>");
+        area_speed("Area Speed", "Set the moving speed for area mode in tiles per second (0.01 to 100), or \"walk\" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed.", "<tiles per second|walk>");
 
         private final Bot.KeyInfo keyInfo;
 
