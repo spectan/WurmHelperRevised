@@ -47,8 +47,10 @@ public class Unit {
 
 
     /** What the unit is, worked out from its names. Replaced as a whole when the hover name
-     *  changes (a creature turns raging, a champion...; seen within half a second) or the config / search changes
-     *  ({@link WurmEspMod#invalidate()}), so it never goes stale and is cheap per frame. */
+     *  changes (a creature turns raging, a champion...) or the config / search changes
+     *  ({@link WurmEspMod#invalidate()}), so it never goes stale and is cheap per frame. A unit already
+     *  in {@link WurmEspMod#relevantUnits()} sees a name change within half a second; one that only
+     *  becomes relevant through it waits for the list's 1 s recheck plus its own interval (up to ~1.5 s). */
     private static final class Facts {
         final int generation;
         final String hover;
@@ -106,6 +108,11 @@ public class Unit {
 
     public String getModelName() {
         return this.modelName;
+    }
+
+    /** Tests only: the next call reads the hover name again, as when its interval has run out. */
+    void recheckHoverNow() {
+        this.nextHoverCheck = 0L;
     }
 
     private Facts facts() {
@@ -294,13 +301,6 @@ public class Unit {
             case "sly": return colorSly;
             default: return BLACK;
         }
-    }
-
-    public void renderUnit(Queue queue, boolean showconditioned) {
-        if (this.pickableUnit == null) {
-            return;
-        }
-        this.render(queue, this.outlineColor(showconditioned));
     }
 
     private void render(Queue queue, float[] rgb) {

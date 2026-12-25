@@ -137,7 +137,7 @@ public class ContainerItemGetterBot extends Bot
     void clearItems()
     {
         items.clear();
-        Utils.feedback("List of items to get cleared");
+        reportSetting("Items", "none");
     }
     
     void addSource()
@@ -175,13 +175,13 @@ public class ContainerItemGetterBot extends Bot
     void clearSources()
     {
         sources.clear();
-        Utils.feedback("List of source containers cleared");
+        reportSetting("Sources", "none");
     }
     
     void toggleVerbose()
     {
         verbose = !verbose;
-        Utils.feedback("Verbose logging is now %s", onOff(verbose));
+        reportToggle("Verbose", verbose);
     }
     
     String describeSources()
@@ -207,16 +207,16 @@ public class ContainerItemGetterBot extends Bot
     enum Inputs implements InputKey
     {
         a("Add Item", "Add item names to be pulled. Separate several names with commas", "<item name>"),
-        c("Clear Items", "Clear list of items to pull", ""),
-        ss("Add Source", "Add source container to pull from", ""),
+        c("Clear Items", "Clear list of items to pull (\"c\" means clicks in most other bots; \"clear\" also works here)", "", "clear"),
+        ss("Add Source", "Add the container window under the mouse to the sources to pull from (several can be added; \"as\" also works)", "", "as"),
         cs("Clear Sources", "Clear list of source containers", ""),
         v("Verbose", "Toggle verbose messages", ""),
         ;
 
         private final KeyInfo keyInfo;
 
-        Inputs(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        Inputs(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

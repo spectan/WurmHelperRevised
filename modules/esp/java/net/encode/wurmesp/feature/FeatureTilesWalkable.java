@@ -10,7 +10,7 @@ import net.encode.wurmesp.util.TerrainUtils;
 
 public class FeatureTilesWalkable
 extends Feature {
-    private static final float[] COLOR = new float[]{1.0f, 0.0f, 0.0f, 0.5f};
+    // colour from esp.properties (colorTileNotRideable, tileAlpha)
     private static final int[] INDEXDATA = new int[]{1, 0, 0, 2, 2, 3, 3, 1};
 
     // the not rideable tiles in one primitive, rebuilt when the tiles or the steepness setting change
@@ -72,6 +72,16 @@ extends Feature {
             RenderUtils.release(this.batch, next);
             this.batch = next;
         }
-        this.batch.render(this.queuePick, COLOR, null);
+        this.batch.render(this.queuePick, WurmEspMod.withAlpha(WurmEspMod.colorTileNotRideable, WurmEspMod.tileAlpha), null);
+    }
+
+    @Override
+    protected void deleteBuffers() {
+        if (this.batch != null) {
+            this.batch.delete();
+            this.batch = null;
+        }
+        // rebuilt from the tiles on the next queue()
+        this.batchTiles = null;
     }
 }

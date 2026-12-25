@@ -86,7 +86,7 @@ public class ForageStuffMoverBot extends Bot {
             targetNames.put(target, name);
             this.targets.clear();
             this.targets.add(target);
-            Utils.feedback("New target is " + name);
+            reportSetting("Target", name);
         } else
             Utils.consolePrint("Can't find the target. Hover the mouse over a container and try again");
     }
@@ -113,23 +113,23 @@ public class ForageStuffMoverBot extends Bot {
 
     private void toggleMovingRareItems() {
         moveRareItems = !moveRareItems;
-        Utils.feedback("Rare items will " + (moveRareItems ? "" : "NOT ") + "be moved");
+        reportToggle("Move rare items", moveRareItems);
     }
 
     private void toggleMovingRocks() {
         notMoveRocks = !notMoveRocks;
-        Utils.feedback("Rocks will " + (notMoveRocks ? "NOT " : "") + "be moved");
+        reportToggle("Move rocks", !notMoveRocks);
     }
 
     enum InputKey implements Bot.InputKey {
-        at("Set Target", "Set the container under the mouse as the target. Foragable and botanizable items will be moved to it. Using it again switches to the new container", ""),
-        r("Toggle Rares", "Toggle moving of rare items", ""),
-        mr("Toggle Rocks", "Toggle moving of rocks", "");
+        at("Set Target", "Set (replace) the target: the container under the mouse. Foragable and botanizable items will be moved to it. Using it again switches to the new container, there is only one target", "", "st"),
+        r("Move Rares", "Toggle moving of rare items", "", "rares", "Toggle Rares"),
+        mr("Move Rocks", "Toggle moving of rocks", "", "rocks", "Toggle Rocks");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

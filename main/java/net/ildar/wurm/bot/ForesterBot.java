@@ -64,7 +64,7 @@ public class ForesterBot extends Bot {
         registerInputHandler(ForesterBot.InputKey.h, input -> toggleHarvesting());
         registerInputHandler(ForesterBot.InputKey.p, input -> togglePlanting());
         registerInputHandler(ForesterBot.InputKey.scn, this::setContainerName);
-        registerInputHandler(ForesterBot.InputKey.c, this::setMaxActions);
+        registerClicksHandler(ForesterBot.InputKey.c, () -> maxActions, value -> maxActions = value);
         registerInputHandler(ForesterBot.InputKey.aim, this::addItemToMove);
         registerInputHandler(ForesterBot.InputKey.atw, this::addTreeWhitelist);
         registerInputHandler(ForesterBot.InputKey.ctw, input -> clearTreeWhitelist());
@@ -79,7 +79,6 @@ public class ForesterBot extends Bot {
 
     @Override
     void describeSettings(List<String> lines) {
-        lines.add("Clicks: " + maxActions);
         lines.add("Harvesting: " + onOff(harvesting));
         lines.add("Planting: " + onOff(planting));
         lines.add("Cut sprouts from all trees: " + onOff(cutAllSprouts) + (cutAllSprouts ? "" : " (very old only)"));
@@ -305,13 +304,6 @@ public class ForesterBot extends Bot {
         Utils.consolePrint("Items with name \"" + String.join("\", \"", names) + "\" will be moved to containers");
     }
 
-    private void setMaxActions(String [] input) {
-        Integer value = parseIntArg(input, ForesterBot.InputKey.c, 1, 100);
-        if (value == null)
-            return;
-        maxActions = value;
-        Utils.consolePrint("Maximum actions was set " + maxActions);
-    }
 
     private void setContainerName(String []input) {
         String name = joinArgs(input);
@@ -320,25 +312,22 @@ public class ForesterBot extends Bot {
             return;
         }
         containerName = name;
-        Utils.feedback("Container name was set to \"" + containerName + "\"");
+        reportSetting("Container name", containerName);
     }
 
     private void togglePlanting() {
         planting = !planting;
-        Utils.feedback("Planting is " + onOff(planting));
+        reportToggle("Planting", planting);
     }
 
     private void toggleHarvesting() {
         harvesting = !harvesting;
-        Utils.feedback("Harvesting is " + onOff(harvesting));
+        reportToggle("Harvesting", harvesting);
     }
 
     private void toggleAllTreesCutting() {
         cutAllSprouts = !cutAllSprouts;
-        if (cutAllSprouts)
-            Utils.feedback(this.getClass().getSimpleName() + " will cut sprouts from trees and bushes of any age");
-        else
-            Utils.feedback(this.getClass().getSimpleName() + " will cut sprouts only from very old trees and bushes");
+        reportToggle("Cut sprouts from all trees", cutAllSprouts, cutAllSprouts ? "any age" : "very old trees and bushes only");
     }
 
     private void actionFinished() {
@@ -370,17 +359,17 @@ public class ForesterBot extends Bot {
                 hatchetId = hatchet.getId();
                 Utils.consolePrint(this.getClass().getSimpleName() + " will use " + hatchet.getDisplayName() + " to chop shriveled trees.");
                 Utils.consolePrint("QL:" + hatchet.getQuality() + " DMG:" + hatchet.getDamage());
-                Utils.feedback("Auto chopping shriveled trees is on");
+                reportToggle("Cut shriveled trees", true);
             }
         } else {
             shriveledTreesChopping = false;
-            Utils.feedback("Auto chopping shriveled trees is off");
+            reportToggle("Cut shriveled trees", false);
         }
     }
 
     private void toggleOveragedTreePruning() {
         overagedTreePruning = !overagedTreePruning;
-        Utils.feedback("Pruning of overaged trees is " + onOff(overagedTreePruning));
+        reportToggle("Prune overaged trees", overagedTreePruning);
     }
 
     private void toggleDeforestation() {
@@ -394,15 +383,15 @@ public class ForesterBot extends Bot {
                 hatchetId = hatchet.getId();
                 Utils.consolePrint(this.getClass().getSimpleName() + " will use " + hatchet.getDisplayName() + " to chop trees.");
                 Utils.consolePrint("QL:" + hatchet.getQuality() + " DMG:" + hatchet.getDamage());
-                Utils.feedback("Deforesting is on");
+                reportToggle("Deforestation", true);
                 if (planting) {
                     planting = false;
-                    Utils.feedback("Planting is off");
+                    reportToggle("Planting", false);
                 }
             }
         }
         else
-            Utils.feedback("Deforesting is off");
+            reportToggle("Deforestation", false);
     }
 
     private boolean isTreeAllowed(String treeType)
@@ -505,7 +494,7 @@ public class ForesterBot extends Bot {
     }
 
     enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold. Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.95 (95%)",
                 "<threshold>"),
         ca("Cut All Sprouts", "Toggle the cutting of sprouts from all trees", ""),
         cs("Cut Shriveled", "Toggle the cutting of shriveled trees", ""),
@@ -514,8 +503,8 @@ public class ForesterBot extends Bot {
         h("Harvest Mode", "Toggle the harvesting", ""),
         p("Planting", "Toggle the planting", ""),
         scn("Container Name", "Set the name of the containers to put sprouts/harvest in (may contain spaces)", "<container name>"),
-        c("Clicks", "Set the number of actions bot will do each time", "<clicks>"),
-        aim("Add Item", "Add item name(s), separated by commas, to move into the containers along with sprouts", "<item name>[, <item name>...]"),
+        c("Clicks", Bot.CLICKS_DESCRIPTION + " Default: your action queue size", "<clicks>"),
+        aim("Add Item", "Add item name(s), separated by commas, to move into the containers along with sprouts", "<item name>[, <item name>...]", "a"),
         atw("Add Tree Whitelist", "Add whitelisted tree type(s), separated by commas. When the whitelist is not empty only those trees are processed", "<tree name>[, <tree name>...]"),
         ctw("Clear Tree Whitelist", "Clear whitelisted tree types", ""),
         atb("Add Tree Blacklist", "Add blacklisted tree type(s), separated by commas. Those trees are skipped", "<tree name>[, <tree name>...]"),
@@ -525,8 +514,8 @@ public class ForesterBot extends Bot {
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

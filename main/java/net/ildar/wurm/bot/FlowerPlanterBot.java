@@ -122,13 +122,13 @@ public class FlowerPlanterBot extends Bot {
     }
 
     private enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold (0 to 1, or a percentage). Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.96 (96%)",
                 "<threshold>");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

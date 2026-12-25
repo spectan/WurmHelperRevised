@@ -103,10 +103,7 @@ public class ItemMoverBot extends Bot {
 
     private void toggleFirstLevelItemMoving() {
         onlyFirstLevelItems = !onlyFirstLevelItems;
-        if (onlyFirstLevelItems)
-            Utils.feedback("Only first level items of your inventory will be moved");
-        else
-            Utils.feedback("All items from your inventory that match added names will be moved");
+        reportToggle("First level items only", onlyFirstLevelItems);
     }
 
     private void setTargetById(String []input) {
@@ -141,10 +138,7 @@ public class ItemMoverBot extends Bot {
 
     private void toggleRareItemsMoving() {
         notMoveRares = !notMoveRares;
-        if (notMoveRares)
-            Utils.feedback("Rare+ items will not be moved");
-        else
-            Utils.feedback("Rare+ items will be moved too");
+        reportToggle("Move rare items", !notMoveRares);
     }
 
     private void setMaximumItemWeight(String []input) {
@@ -187,7 +181,7 @@ public class ItemMoverBot extends Bot {
         if (volume == null)
             return;
         containerVolume = volume;
-        Utils.consolePrint("Maximum number of items inside containers was set to " + containerVolume);
+        reportSetting("Items per container", containerVolume);
     }
 
     private void setTargetAsContainer(String []input) {
@@ -346,15 +340,15 @@ public class ItemMoverBot extends Bot {
         sw("Max Weight", "Set the maximum weight for item to be moved, 0 for any weight. Affects the last added item name.", "<weight>"),
         a("Add Item", "Add item names to move to the targets. Separate several names with commas. " +
                 "The maximum weight of moved item can be configured with \"" + sw.name() + "\" key", "<item name>"),
-        r("Toggle Rares", "Toggle the moving of rare items. Disabled by default.", ""),
+        r("Move Rares", "Toggle the moving of rare items. Disabled by default.", "", "rares", "Toggle Rares"),
         fl("First Level Only", "Toggle the moving of only first level items of your inventory. " +
                 "Items that match added keywords but lying inside a group or a container will not be touched. " +
                 "Enabled by default", "");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

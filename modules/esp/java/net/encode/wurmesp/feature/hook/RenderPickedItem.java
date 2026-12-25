@@ -107,7 +107,12 @@ extends Hook {
         // only the units that can be outlined at all; each works out what it is once per frame
         List<Unit> units = WurmEspMod.relevantUnits();
         for (int i = 0, n = units.size(); i < n; i++) {
-            units.get(i).renderIfShown(queuePick);
+            try {
+                units.get(i).renderIfShown(queuePick);
+            } catch (Throwable t) {
+                // one unit that fails must not cost the ones after it their outline; logged once per kind of failure
+                logOnce("unit outline (" + t.getClass().getName() + ")", t);
+            }
         }
     }
 
@@ -124,6 +129,7 @@ extends Hook {
             WurmEspMod.tilesHighlightManager.queue();
         } else {
             WurmEspMod.tilesHighlightManager.setWorld(world);
+            WurmEspMod.tilesHighlightManager.release();
         }
     }
 
@@ -138,6 +144,8 @@ extends Hook {
                 WurmEspMod.tilesCloseByCronoManager.restart(1000L);
             }
             WurmEspMod.tilesCloseByManager.queue();
+        } else {
+            WurmEspMod.tilesCloseByManager.release();
         }
     }
 
@@ -152,6 +160,8 @@ extends Hook {
                 WurmEspMod.tilesCloseByWalkableCronoManager.restart(1000L);
             }
             WurmEspMod.tilesCloseByWalkableManager.queue();
+        } else {
+            WurmEspMod.tilesCloseByWalkableManager.release();
         }
     }
 
@@ -166,6 +176,8 @@ extends Hook {
                 WurmEspMod.tilesFlowerCronoManager.restart(1000L);
             }
             WurmEspMod.tilesFlowerManager.queue();
+        } else {
+            WurmEspMod.tilesFlowerManager.release();
         }
     }
 
@@ -180,6 +192,8 @@ extends Hook {
                 WurmEspMod.xrayCronoManager.restart(WurmEspMod.xrayrefreshrate * 1000);
             }
             WurmEspMod.xrayManager.queue();
+        } else {
+            WurmEspMod.xrayManager.release();
         }
     }
 

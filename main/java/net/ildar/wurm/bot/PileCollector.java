@@ -209,7 +209,7 @@ public class PileCollector extends Bot {
             return;
         }
         this.targetItemName = name;
-        Utils.consolePrint("New name for target items is \"" + this.targetItemName + "\"");
+        reportSetting("Target items", this.targetItemName);
         ignoredItems.clear(); // items that didn't match previously may match now
     }
 
@@ -241,7 +241,7 @@ public class PileCollector extends Bot {
         if (capacity == null)
             return;
         containerCapacity = capacity;
-        Utils.consolePrint("New container capacity is " + containerCapacity);
+        reportSetting("Container capacity", containerCapacity);
     }
     
     private void setMinQuality(String[] input) {
@@ -255,7 +255,7 @@ public class PileCollector extends Bot {
                 PileCollector.InputKey.mq.getName(),
                 minQuality * 100
             );
-        Utils.consolePrint("Items with QL >= %.1f will be collected", minQuality);
+        reportSetting("Min quality", String.format("%.1f", minQuality));
         ignoredItems.clear(); // items that didn't match previously may match now
     }
     
@@ -284,16 +284,16 @@ public class PileCollector extends Bot {
     }
 
     private enum InputKey implements Bot.InputKey {
-        stn("Target Name", "Set the name for target items. Default name is \"dirt\"", "<item name>"),
+        stn("Target Name", "Set the name of the items to collect. Default name is \"dirt\"", "<item name>", "name"),
         st("Set Target", "Set the target bulk inventory(under mouse pointer) to put items to. Provide an optional name of containers inside inventory. Default is \"large crate\"", "[container name]"),
-        stcc("Container Capacity", "Set the capacity for target container. Default value is 300", "<capacity>"),
+        stcc("Container Capacity", "Set how many items go into each target container. Default value is 300", "<capacity>", "capacity"),
         mq("Min Quality", "Set minimum quality (0 to 100) of items to be collected", "<quality>"),
         cc("Custom Container", "Set additional container name to search for target items, or clear it when called without a name", "[container name]");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

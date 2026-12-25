@@ -48,6 +48,15 @@ public class ClientRenderTweaksMod implements WurmMod, Initable
         return (space < 0 ? t : t.substring(0, space)).toLowerCase();
     }
 
+    /**
+     * Whether the console line is the command, written any way WurmHelper accepts (case, '-', '_' and spaces
+     * ignored: toggleGrass, toggle_grass, toggle grass). Words after the command are ignored, as before.
+     */
+    static boolean isCommand(String line, String command)
+    {
+        return net.ildar.wurm.modules.Conventions.argsAfter(line, command) != null;
+    }
+
     private static void say(String text)
     {
         try
@@ -73,8 +82,8 @@ public class ClientRenderTweaksMod implements WurmMod, Initable
                     {
                         synchronized (proxy)
                         {
-                            String command = commandOf(String.valueOf(args[0]));
-                            if (command.equals("weather"))
+                            String line = String.valueOf(args[0]);
+                            if (isCommand(line, "weather"))
                             {
                                 WurmConsole console = (WurmConsole) proxy;
                                 World world = ReflectionUtil.getPrivateField(console, ReflectionUtil.getField(console.getClass(), "world"));
@@ -82,13 +91,13 @@ public class ClientRenderTweaksMod implements WurmMod, Initable
                                 (new WeatherControls(world)).start();
                                 return true;
                             }
-                            else if (command.equals("togglegrass"))
+                            else if (isCommand(line, "togglegrass"))
                             {
                                 renderGrass = !renderGrass;
                                 say("Grass " + (renderGrass ? "shown" : "hidden"));
                                 return true;
                             }
-                            else if (command.equals("toggletrees"))
+                            else if (isCommand(line, "toggletrees"))
                             {
                                 renderTrees = !renderTrees;
                                 say("Trees " + (renderTrees ? "shown" : "hidden"));

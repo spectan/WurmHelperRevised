@@ -39,6 +39,9 @@ public enum RenderType {
 
 	public static boolean highRes = false;
 
+	/** Colour of the pixel that marks the player's own tile on every map (livemap.properties markerColor). */
+	public static volatile java.awt.Color markerColor = java.awt.Color.RED;
+
 	public abstract MapRenderer createMapRenderer(World world);
 	
 	public int getMapSize() {

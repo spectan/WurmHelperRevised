@@ -21,7 +21,7 @@ public class MeditationBot extends Bot {
 
     public MeditationBot() {
         registerStaminaThresholdHandler(MeditationBot.InputKey.s);
-        registerInputHandler(MeditationBot.InputKey.c, this::setClicksNumber);
+        registerClicksHandler(MeditationBot.InputKey.c, () -> clicks, value -> clicks = value);
         registerInputHandler(MeditationBot.InputKey.rt, this::setRepairTimeout);
         repairTimeout = 60000;
         staminaThreshold = 0.5f;
@@ -29,8 +29,7 @@ public class MeditationBot extends Bot {
 
     @Override
     void describeSettings(List<String> lines) {
-        lines.add("Clicks: " + clicks);
-        lines.add("Rug repair timeout: " + repairTimeout + " ms");
+        lines.add("Rug repair timeout: " + Utils.formatDuration(repairTimeout));
     }
 
     @Override
@@ -87,31 +86,23 @@ public class MeditationBot extends Bot {
     }
 
     private void setRepairTimeout(String []input){
-        Integer value = parseIntArg(input, MeditationBot.InputKey.rt, 100, Integer.MAX_VALUE);
+        Long value = parseDurationArg(input, MeditationBot.InputKey.rt, 100, Integer.MAX_VALUE);
         if (value == null)
             return;
         repairTimeout = value;
-        Utils.consolePrint("Current carpet repair timeout is " + repairTimeout + " milliseconds");
-    }
-
-    private void setClicksNumber(String[] input) {
-        Integer value = parseIntArg(input, MeditationBot.InputKey.c, 1, 100);
-        if (value == null)
-            return;
-        clicks = value;
-        Utils.consolePrint(getClass().getSimpleName() + " will do " + clicks + " actions each time");
+        reportSetting("Rug repair timeout", Utils.formatDuration(repairTimeout));
     }
 
     private enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold (0 to 1, or a percentage). Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.5 (50%)",
                 "<threshold>"),
-        c("Clicks", "Set the amount of actions the bot will do each time", "<clicks>"),
-        rt("Repair Timeout", "Set how often (in milliseconds) the meditation rug is repaired", "<milliseconds>");
+        c("Clicks", Bot.CLICKS_DESCRIPTION + " Default 3", "<clicks>"),
+        rt("Repair Timeout", "Set how often the meditation rug is repaired. Default 1 min. " + Bot.DURATION_HINT, "<milliseconds>");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

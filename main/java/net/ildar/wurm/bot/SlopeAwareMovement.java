@@ -171,6 +171,44 @@ class SlopeAwareMovement {
             recoveryState.markActive(recoveryX, recoveryY, workX, workY);
     }
 
+    /** Move the spot the bot retreats to (e.g. to the safe spot closest to where it works now) while recovery is active */
+    void retargetRecovery(float recoveryX, float recoveryY) {
+        if (recoveryState.isActive())
+            recoveryState.markActive(recoveryX, recoveryY, recoveryState.getWorkX(), recoveryState.getWorkY());
+    }
+
+    static final int SAFE_SPOT_SEARCH_RADIUS = 6;
+
+    /**
+     * The centre of the tile closest to (x, y) where the player can stand and walk off without climbing:
+     * the walk to each neighbouring tile centre needs no climbing. Null when there is none nearby.
+     */
+    static float[] nearestSafeSpot(float x, float y, HeightProvider heights) {
+        int tx = (int) Math.floor(x / 4f);
+        int ty = (int) Math.floor(y / 4f);
+        float bestX = 0, bestY = 0, bestDist = Float.MAX_VALUE;
+        for (int dx = -SAFE_SPOT_SEARCH_RADIUS; dx <= SAFE_SPOT_SEARCH_RADIUS; dx++) {
+            for (int dy = -SAFE_SPOT_SEARCH_RADIUS; dy <= SAFE_SPOT_SEARCH_RADIUS; dy++) {
+                float cx = (tx + dx) * 4f + 2f;
+                float cy = (ty + dy) * 4f + 2f;
+                float d = distance(x, y, cx, cy);
+                if (d >= bestDist || !isSafeSpot(cx, cy, heights))
+                    continue;
+                bestX = cx;
+                bestY = cy;
+                bestDist = d;
+            }
+        }
+        return bestDist == Float.MAX_VALUE ? null : new float[]{bestX, bestY};
+    }
+
+    private static boolean isSafeSpot(float cx, float cy, HeightProvider heights) {
+        return !requiresClimb(cx, cy, cx + 4f, cy, heights)
+                && !requiresClimb(cx, cy, cx - 4f, cy, heights)
+                && !requiresClimb(cx, cy, cx, cy + 4f, heights)
+                && !requiresClimb(cx, cy, cx, cy - 4f, heights);
+    }
+
     void updateWorkPosition(float workX, float workY) {
         if (!recoveryState.isActive())
             return;
@@ -233,6 +271,10 @@ class SlopeAwareMovement {
         }
 
         markRecovery(climbPlan.getRecoveryX(), climbPlan.getRecoveryY(), targetX, targetY);
+        // the safe spot closest to where it works now, not wherever the first climb started
+        float[] safe = nearestSafeSpot(targetX, targetY, heights);
+        if (safe != null)
+            retargetRecovery(safe[0], safe[1]);
         setClimbing(true);
         try {
             Utils.movePlayerBySteps(targetX, targetY, stepsFor(distanceTo(targetX, targetY), steps), duration);

@@ -1,5 +1,6 @@
 package net.ildar.wurm;
 
+import com.wurmonline.shared.constants.PlayerAction;
 import java.io.BufferedInputStream;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -79,11 +80,104 @@ public class Utils {
      * and plays the alarm sound when the AlarmOnStop option is on
      */
     public static void alert(String message) {
-        consolePrint(message);
-        if (WurmHelper.hud != null)
-            WurmHelper.hud.addOnscreenMessage(message, 1, 0.4f, 0.4f, (byte)1);
+        showAlert(message);
         if (WurmHelper.alarmOnStop)
             playAlarm();
+    }
+
+    /**
+     * Like {@link #alert(String)} (always on screen, alert colour, "[!]" prefix) but without the alarm sound.
+     * For warnings the player triggered himself, like turning on a mode that destroys items
+     */
+    public static void warn(String message) {
+        showAlert(message);
+    }
+
+    /** Colour of the on-screen alerts, r,g,b between 0 and 1. Set by the AlertColor option */
+    public static volatile float[] alertColor = {1f, 0.4f, 0.4f};
+
+    static final String ALERT_PREFIX = "[!] ";
+
+    static String alertText(String message) {
+        return message.startsWith(ALERT_PREFIX) ? message : ALERT_PREFIX + message;
+    }
+
+    private static void showAlert(String message) {
+        String text = alertText(message);
+        consolePrint(text);
+        float[] c = alertColor;
+        if (WurmHelper.hud != null)
+            WurmHelper.hud.addOnscreenMessage(text, c[0], c[1], c[2], (byte)1);
+    }
+
+    /**
+     * Parse "r,g,b" with each part between 0 and 1
+     * @return the colour, or null when the text is not a valid colour
+     */
+    public static float[] parseRgb(String text) {
+        if (text == null)
+            return null;
+        String[] bits = text.split(",");
+        if (bits.length != 3)
+            return null;
+        float[] rgb = new float[3];
+        try {
+            for (int i = 0; i < 3; i++) {
+                rgb[i] = Float.parseFloat(bits[i].trim());
+                if (Float.isNaN(rgb[i]) || rgb[i] < 0 || rgb[i] > 1)
+                    return null;
+            }
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return rgb;
+    }
+
+    /**
+     * Parse a duration: a plain number is milliseconds (as before), or a number with a unit -
+     * "ms", "s", "m" (minutes) or "h", e.g. "500", "30s", "25m", "1.5m"
+     * @return the duration in milliseconds, or -1 when the text is not a valid duration
+     */
+    public static long parseDuration(String text) {
+        if (text == null)
+            return -1;
+        String t = text.trim().toLowerCase();
+        double factor = 1;
+        if (t.endsWith("ms")) {
+            t = t.substring(0, t.length() - 2);
+        } else if (t.endsWith("s")) {
+            factor = 1000;
+            t = t.substring(0, t.length() - 1);
+        } else if (t.endsWith("m")) {
+            factor = 60_000;
+            t = t.substring(0, t.length() - 1);
+        } else if (t.endsWith("h")) {
+            factor = 3_600_000;
+            t = t.substring(0, t.length() - 1);
+        }
+        t = t.trim();
+        if (t.isEmpty() || !t.matches("\\d+(\\.\\d+)?|\\.\\d+"))
+            return -1;
+        double value = Double.parseDouble(t) * factor;
+        if (value > Long.MAX_VALUE / 2)
+            return -1;
+        return Math.round(value);
+    }
+
+    /** Show milliseconds in a readable way: "500 ms", "30 s", "25 min", "1 h 5 min" */
+    public static String formatDuration(long ms) {
+        if (ms < 1000)
+            return ms + " ms";
+        if (ms < 60_000)
+            return (ms % 1000 == 0 ? String.valueOf(ms / 1000) : String.format(java.util.Locale.ROOT, "%.1f", ms / 1000.0)) + " s";
+        if (ms < 3_600_000) {
+            long min = ms / 60_000;
+            long sec = (ms % 60_000) / 1000;
+            return min + " min" + (sec != 0 ? " " + sec + " s" : "");
+        }
+        long h = ms / 3_600_000;
+        long min = (ms % 3_600_000) / 60_000;
+        return h + " h" + (min != 0 ? " " + min + " min" : "");
     }
 
     private static void playAlarm() {
@@ -763,6 +857,44 @@ public class Utils {
     public static float getMaxWeight() {
         float bs = SkillLogicSet.getSkill("Body strength").getValue();
         return bs * 7;
+    }
+
+    /** Inventory items whose base name is exactly the given name (ignoring case), e.g. "dirt" but not "pile of dirt". */
+    public static List<InventoryMetaItem> getInventoryItemsNamed(String name) {
+        return getInventoryItems(item -> baseNameIs(item.getBaseName(), name));
+    }
+
+    /**
+     * Items lying directly in the inventory (not inside containers) whose base name is the given name, ignoring case
+     * and a plural s (see {@link #sameItemName}). That's where digging and mining put their dirt and shards
+     */
+    public static List<InventoryMetaItem> getTopLevelInventoryItemsNamed(String name) {
+        return getInventoryItems(getFirstLevelItems(), item -> sameItemName(item.getBaseName(), name));
+    }
+
+    /**
+     * True when the names are the same ignoring case, surrounding spaces and a plural s on either side:
+     * "rock shard" matches "rock shards", but "shards" does not match "rock shards" and "dirt" does not match "pile of dirt"
+     */
+    public static boolean sameItemName(String itemName, String wanted) {
+        if (itemName == null || wanted == null)
+            return false;
+        String a = itemName.trim().toLowerCase();
+        String b = wanted.trim().toLowerCase();
+        if (a.isEmpty() || b.isEmpty())
+            return false;
+        return a.equals(b) || a.equals(b + "s") || b.equals(a + "s");
+    }
+
+    static boolean baseNameIs(String baseName, String name) {
+        return baseName != null && name != null && baseName.trim().equalsIgnoreCase(name.trim());
+    }
+
+    /** Destroys the items for good (the game's Destroy action). Returns how many were sent. */
+    public static int destroyItems(List<InventoryMetaItem> items) {
+        if (items == null || items.isEmpty()) return 0;
+        WurmHelper.hud.sendAction(PlayerAction.DESTROY_ITEM, getItemIds(items));
+        return items.size();
     }
 
     public static long[] getItemIds(List<InventoryMetaItem> container) {

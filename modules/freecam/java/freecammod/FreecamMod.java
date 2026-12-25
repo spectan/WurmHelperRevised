@@ -45,7 +45,7 @@ public class FreecamMod implements WurmClientMod, Initable
 	
 	public static boolean handleInput( final String pCommand, final String[] pData ) 
 	{
-		if ( pCommand.toLowerCase().equals( "togglefreecam" ) ) 
+		if ( net.ildar.wurm.modules.Conventions.sameCommand( pCommand, "togglefreecam" ) ) 
 		{
 			mFreecam = !mFreecam;
 			
@@ -61,7 +61,7 @@ public class FreecamMod implements WurmClientMod, Initable
 		}
 		if ( mFreecam )
 		{
-			if ( pCommand.toLowerCase().equals( "lockcam" ) ) 
+			if ( net.ildar.wurm.modules.Conventions.sameCommand( pCommand, "lockcam" ) ) 
 			{
 				if ( pData.length == 2) 
 				{
@@ -105,7 +105,7 @@ public class FreecamMod implements WurmClientMod, Initable
 				}		
 				return true;
 			}
-			else if ( pCommand.toLowerCase().equals( "unlockcam" ) ) 
+			else if ( net.ildar.wurm.modules.Conventions.sameCommand( pCommand, "unlockcam" ) ) 
 			{
 				if ( pData.length == 2) 
 				{
@@ -149,12 +149,12 @@ public class FreecamMod implements WurmClientMod, Initable
 				}		
 				return true;
 			}
-			else if ( pCommand.toLowerCase().equals( "dumpcam" ) ) 
+			else if ( net.ildar.wurm.modules.Conventions.sameCommand( pCommand, "dumpcam" ) ) 
 			{
 				mLogger.log( Level.INFO, "CAMSETTINGS: \nX: " + mCameraX + "\nY: " + mCameraY + "\nZ: " + mCameraZ + "\nRotX: " + mCameraRotX + "\nRotY: " + mCameraRotY );	
 				return true;
 			}
-			else if ( pCommand.toLowerCase().equals( "setcam" ) ) 
+			else if ( net.ildar.wurm.modules.Conventions.sameCommand( pCommand, "setcam" ) ) 
 			{
 				if ( pData.length == 3 ) 
 				{
@@ -201,7 +201,7 @@ public class FreecamMod implements WurmClientMod, Initable
 				}		
 				return true;
 			}
-			else if ( pCommand.toLowerCase().equals( "qscam" ) ) 
+			else if ( net.ildar.wurm.modules.Conventions.sameCommand( pCommand, "qscam" ) ) 
 			{
 				mQSCameraX = mCameraX;
 				mQSCameraY = mCameraY;
@@ -212,7 +212,7 @@ public class FreecamMod implements WurmClientMod, Initable
 				mLogger.log( Level.INFO, "CAM QUICKSAVE ALL AXES: \nX: " + mQSCameraX + "\nY: " + mQSCameraY + "\nZ: " + mQSCameraZ + "\nRotX: " + mQSCameraRotX + "\nRotY: " + mQSCameraRotY );
 				return true;
 			}
-			else if ( pCommand.toLowerCase().equals( "qlcam" ) ) 
+			else if ( net.ildar.wurm.modules.Conventions.sameCommand( pCommand, "qlcam" ) ) 
 			{
 				if ( ( pData.length == 2 ) && ( mQSAvailable ) ) 
 				{

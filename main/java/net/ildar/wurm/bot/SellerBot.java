@@ -161,7 +161,7 @@ public class SellerBot extends Bot
             }
             targetTokenName = pickableUnit.getHoverName();
             targetToken = pickableUnit.getId();
-            Utils.feedback("Target set to \"%s\"", targetTokenName);
+            reportSetting("Target token", "\"" + targetTokenName + "\"");
         }
         catch (Exception err)
         {
@@ -178,7 +178,7 @@ public class SellerBot extends Bot
             return;
         maxSellActions = newCount;
         
-        Utils.consolePrint("Bot will queue %d sell actions", maxSellActions);
+        reportSetting("Sell count", maxSellActions);
     }
     
     void setSellGems()
@@ -212,7 +212,7 @@ public class SellerBot extends Bot
     enum Inputs implements InputKey
     {
         a("Add Item", "Add item names to be sold. Separate several names with commas", "<item name>"),
-        ca("Clear Items", "Clear list of items to sell", ""),
+        ca("Clear Items", "Clear list of items to sell", "", "clear"),
         b("Add Blacklist", "Add blacklisted item names. Separate several names with commas", "<item name>"),
         cb("Clear Blacklist", "Clear blacklisted item names", ""),
         st("Set Target", "Set the selected settlement token to sell to", ""),
@@ -221,8 +221,8 @@ public class SellerBot extends Bot
 
         private final KeyInfo keyInfo;
 
-        Inputs(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        Inputs(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

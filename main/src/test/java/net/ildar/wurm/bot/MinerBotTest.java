@@ -49,6 +49,22 @@ public class MinerBotTest {
         assertFalse(MinerBot.shouldTakeShard(15f, 20f));
     }
 
+    @Test
+    public void reinforcedWallNameCoversCladWalls() {
+        assertTrue(MinerBot.isReinforcedWallName("Reinforced cave wall"));
+        assertTrue(MinerBot.isReinforcedWallName("Stone brick reinforced cave wall"));
+        assertTrue(MinerBot.isReinforcedWallName("Rounded stone brick reinforced cave wall"));
+        assertTrue(MinerBot.isReinforcedWallName("Wood clad reinforced cave wall"));
+        assertTrue(MinerBot.isReinforcedWallName("Incomplete marble brick reinforced cave wall"));
+    }
+
+    @Test
+    public void reinforcedWallNameRejectsPlainWallsAndFloors() {
+        assertFalse(MinerBot.isReinforcedWallName("Cave wall"));
+        assertFalse(MinerBot.isReinforcedWallName("Reinforced cave"));
+        assertFalse(MinerBot.isReinforcedWallName("Prepared reinforced cave"));
+    }
+
     private static class FlakyEntryMap<K, V> extends AbstractMap<K, V> {
         private int failuresRemaining;
         private final Set<Map.Entry<K, V>> entries;

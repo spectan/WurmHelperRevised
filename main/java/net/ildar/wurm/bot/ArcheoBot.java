@@ -296,22 +296,22 @@ public class ArcheoBot extends Bot {
 
 	void toggleInvestigating(String[] input) {
 		investigating = !investigating;
-		Utils.feedback("Bot will%s investigate", investigating ? "" : " no longer");
+		reportToggle("Investigating", investigating);
 	}
 
 	void toggleIdentifying(String[] input) {
 		identifying = !identifying;
-		Utils.feedback("Bot will%s identify fragments", identifying ? "" : " no longer");
+		reportToggle("Identifying", identifying);
 	}
 
 	void toggleCombining(String[] input) {
 		combining = !combining;
-		Utils.feedback("Bot will%s combine fragments", combining ? "" : " no longer");
+		reportToggle("Fragment combining", combining);
 	}
 
 	void toggleUseShovel(String[] input) {
 		useShovel = !useShovel;
-		Utils.feedback("Bot will use %s to investigate", useShovel ? "shovel" : "trowel");
+		reportToggle("Investigate with shovel", useShovel, useShovel ? "shovel" : "trowel");
 	}
 
 	void setIdentifyInventory(String[] input) {
@@ -387,8 +387,8 @@ public class ArcheoBot extends Bot {
 
 		private final KeyInfo keyInfo;
 
-		InputKey(String fullName, String description, String usage) {
-			keyInfo = new KeyInfo(fullName, description, usage);
+		InputKey(String fullName, String description, String usage, String... aliases) {
+			keyInfo = new KeyInfo(fullName, description, usage, aliases);
 		}
 
 		@Override

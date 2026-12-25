@@ -166,11 +166,9 @@ public class FarmerBot extends Bot {
     }
     private void toggleDropping() {
         dropping = !dropping;
-        if (dropping) {
-            Utils.feedback("The dropping of harvested items is on");
+        if (dropping)
             dropNamesList.clear();
-        } else
-            Utils.feedback("The dropping of harvested items is off");
+        reportToggle("Dropping", dropping);
     }
 
     private void toggleCultivating() {
@@ -182,11 +180,10 @@ public class FarmerBot extends Bot {
             }
             Utils.consolePrint(this.getClass().getSimpleName() + " will use " + shovelItem.getDisplayName() + " with QL:" + shovelItem.getQuality() + " DMG:" + shovelItem.getDamage());
             cultivating = true;
-            Utils.feedback("The cultivation is on");
         } else {
             cultivating = false;
-            Utils.feedback("The cultivation is off");
         }
+        reportToggle("Cultivation", cultivating);
     }
 
     private void togglePlanting(String []input) {
@@ -196,10 +193,10 @@ public class FarmerBot extends Bot {
             this.seedsName = seeds;
             noSeedsReported = false;
             planting = true;
-            Utils.feedback(this.getClass().getSimpleName() + " will plant " + this.seedsName);
+            reportToggle("Planting", true, "seeds: " + this.seedsName);
         } else if (planting) {
             planting = false;
-            Utils.feedback("Planting is off");
+            reportToggle("Planting", false);
         } else {
             printInputKeyUsageString(FarmerBot.InputKey.p);
         }
@@ -214,11 +211,10 @@ public class FarmerBot extends Bot {
             }
             Utils.consolePrint(this.getClass().getSimpleName() + " will use " + scytheItem.getDisplayName() + " with QL:" + scytheItem.getQuality() + " DMG:" + scytheItem.getDamage());
             harvesting = true;
-            Utils.feedback("The harvesting is on");
         } else {
             harvesting = false;
-            Utils.feedback("The harvesting is off");
         }
+        reportToggle("Harvesting", harvesting);
     }
 
     private void toggleFarmTending() {
@@ -230,16 +226,15 @@ public class FarmerBot extends Bot {
             }
             Utils.consolePrint(this.getClass().getSimpleName() + " will use " + rakeItem.getDisplayName() + " with QL:" + rakeItem.getQuality() + " DMG:" + rakeItem.getDamage());
             farmTending = true;
-            Utils.feedback("The farm tending is on");
         } else {
             farmTending = false;
-            Utils.feedback("The farm tending is off");
         }
+        reportToggle("Farm tending", farmTending);
     }
 
     private void toggleRepairing() {
         repairing = !repairing;
-        Utils.feedback("The tool repairing is " + onOff(repairing));
+        reportToggle("Repair", repairing);
     }
 
     private void setDropLimit(String[] input) {
@@ -247,7 +242,7 @@ public class FarmerBot extends Bot {
         if (limit == null)
             return;
         dropLimit = limit;
-        Utils.consolePrint("New drop limit is " + dropLimit);
+        reportSetting("Drop limit", dropLimit);
     }
 
     private static String toolName(InventoryMetaItem tool) {
@@ -268,21 +263,21 @@ public class FarmerBot extends Bot {
     }
 
     enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold (a value between 0 and 1). Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.9 (90%)",
                 "<threshold>"),
         r("Repair", "Toggle the tool repairing", ""),
         ft("Farm Tending", "Toggle the farm tending", ""),
         h("Harvest Mode", "Toggle the harvesting", ""),
         p("Planting", "Turn the planting on with the name of the seeds to plant (or change the seeds), or turn it off without a name", "[seeds name]"),
-        c("Cultivation", "Toggle the dirt cultivation", ""),
-        and("Add Drop Item", "Add item names to drop on the ground. Separate several names with commas", "<item name>"),
+        c("Cultivation", "Toggle the dirt cultivation (\"c\" means clicks in most other bots; \"cu\" also works here)", "", "cu"),
+        and("Add Drop Item", "Add item names to drop on the ground. Separate several names with commas", "<item name>", "a"),
         d("Dropping", "Toggle the dropping of harvested items. Add item names to drop by \"" + and.name() + "\" key", ""),
         dl("Drop Limit", "Set the drop limit, configured number of harvests won't be dropped", "<count>");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

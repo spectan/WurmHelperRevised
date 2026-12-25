@@ -28,6 +28,7 @@ public class DiggerBot extends Bot{
     private volatile int diggingHeightLimit;
     private volatile boolean levellingDone;
     private volatile boolean toolRepairing = true;
+    private final ItemDiscarder dirtDiscarder = new ItemDiscarder("Discard dirt", "dirt", "while a dig mode is active");
     private volatile DiggingTileInfo diggingTileInfo;
     private AreaAssistant areaAssistant;
     private SlopeAwareMovement slopeMovement;
@@ -41,13 +42,14 @@ public class DiggerBot extends Bot{
 
     public DiggerBot() {
         registerStaminaThresholdHandler(DiggerBot.InputKey.s);
-        registerInputHandler(DiggerBot.InputKey.c, this::setClicksNumber);
+        registerClicksHandler(DiggerBot.InputKey.c, () -> clicks, value -> clicks = value);
         registerInputHandler(DiggerBot.InputKey.d, this::toggleDigging);
         registerInputHandler(DiggerBot.InputKey.dtile, this::toggleTileDiggingMode);
         registerInputHandler(DiggerBot.InputKey.dtp, input -> toggleDigToPileAction());
         registerInputHandler(DiggerBot.InputKey.l, input -> toggleLevelling());
         registerInputHandler(DiggerBot.InputKey.la, this::toggleLevellingArea);
         registerInputHandler(DiggerBot.InputKey.r, input -> toggleToolRepairing());
+        registerInputHandler(DiggerBot.InputKey.dd, this::handleDiscardDirt);
         registerInputHandler(DiggerBot.InputKey.sm, input -> toggleSurfaceMining());
         registerInputHandler(DiggerBot.InputKey.tool, input -> selectTool());
 
@@ -66,7 +68,6 @@ public class DiggerBot extends Bot{
 
     @Override
     void describeSettings(List<String> lines) {
-        lines.add("Clicks: " + clicks);
         String mode;
         switch (workMode) {
             case Digging: mode = "digging to height " + diggingHeightLimit; break;
@@ -78,8 +79,9 @@ public class DiggerBot extends Bot{
         lines.add("Mode: " + mode);
         lines.add("Dig action: " + (digAction != null && digAction.getId() == PlayerAction.DIG_TO_PILE.getId() ? "dig to pile" : "dig"));
         lines.add("Repair: " + onOff(toolRepairing));
+        lines.add(dirtDiscarder.statusLine());
         lines.add("Surface mining: " + onOff(surfaceMiningMode));
-        lines.add("Shovel: " + (shovelItem != null ? shovelItem.getDisplayName() : "auto (looked up on start)"));
+        lines.add(toolLine(shovelItem, "shovel"));
         areaAssistant.describeSettings(lines);
     }
 
@@ -120,6 +122,9 @@ public class DiggerBot extends Bot{
         CreationWindow creationWindow = WurmHelper.hud.getCreationWindow();
         Object progressBar = Utils.getField(creationWindow, "progressBar");
         registerEventProcessors();
+        if (workMode == WorkMode.Unknown)
+            Utils.feedback(noModeMessage());
+        dirtDiscarder.warnOnStart(getClass().getSimpleName());
         try {
             while (isActive()) {
                 waitOnPause();
@@ -138,6 +143,9 @@ public class DiggerBot extends Bot{
                         WurmHelper.hud.getWorld().getPlayer().getDamage(),
                         staminaThreshold, areaAssistant.getStepTimeout()))
                     continue;
+                // only while the bot is digging, so it never empties the inventory of a player digging by hand
+                if (workMode != WorkMode.Unknown && progress == 0f)
+                    dirtDiscarder.discard();
                 if (hasStamina(staminaThreshold) && progress == 0f) {
                     switch (workMode) {
                         case Digging: {
@@ -225,7 +233,12 @@ public class DiggerBot extends Bot{
         } finally {
             slopeMovement.stopClimbing();
             slopeMovement.forceClimbingOff();
+            dirtDiscarder.flushReport();
         }
+    }
+
+    static String noModeMessage() {
+        return "Digger: no mode set, it waits until you pick one - d <height>, dtile <height>, l or la <height>";
     }
 
     private void finishLeveling() {
@@ -440,21 +453,20 @@ public class DiggerBot extends Bot{
                 return;
             }
             surfaceMiningMode = true;
-            Utils.feedback("Surface mining is on");
         } else {
             surfaceMiningMode = false;
-            Utils.feedback("Surface mining is off");
         }
+        reportToggle("Surface mining", surfaceMiningMode);
     }
 
     private void toggleLevelling() {
         if (workMode != WorkMode.Levelling) {
             workMode = WorkMode.Levelling;
             levellingDone = false;
-            Utils.feedback("The levelling of selected tile is on");
+            reportToggle("Levelling selected tile", true);
         } else {
             workMode = WorkMode.Unknown;
-            Utils.feedback("The levelling is off");
+            reportToggle("Levelling selected tile", false);
         }
     }
 
@@ -463,7 +475,7 @@ public class DiggerBot extends Bot{
         if (input == null || input.length == 0) {
             if (workMode == WorkMode.LevellingArea) {
                 workMode = WorkMode.Unknown;
-                Utils.feedback("The area levelling is off");
+                reportToggle("Area levelling", false);
             } else
                 printInputKeyUsageString(DiggerBot.InputKey.la);
             return;
@@ -474,17 +486,37 @@ public class DiggerBot extends Bot{
         diggingHeightLimit = height;
         workMode = WorkMode.LevellingArea;
         areaAssistant.setMoveRightDistance(1);
-        Utils.feedback("The levelling of surrounding area to height " + diggingHeightLimit + " is on");
+        reportToggle("Area levelling", true, "to height " + diggingHeightLimit);
+    }
+
+    private void handleDiscardDirt(String[] input) {
+        String name = ItemDiscarder.parse(input).name;
+        if (name == null)
+            name = dirtDiscarder.getItemName();
+        String note = isDigToPile()
+                ? "Note: \"Dig to pile\" is on (the default), so dug dirt goes to a pile on the ground, not to your inventory. "
+                + "Discarding only matters with the plain \"Dig\" action (switch with the " + DiggerBot.InputKey.dtp.name() + " key)"
+                : null;
+        dirtDiscarder.handle(input, "bot d " + DiggerBot.InputKey.dd.name() + " " + DiggerBot.InputKey.dd.getUsage(),
+                "Discard dirt ON: Digger will DESTROY every \"" + name + "\" lying loose in your inventory while a dig mode is active."
+                        + " Turn it off with: bot d " + DiggerBot.InputKey.dd.name() + " off",
+                note);
+    }
+
+    private boolean isDigToPile() {
+        return digAction != null && digAction.getId() == PlayerAction.DIG_TO_PILE.getId();
     }
 
     private void toggleDigToPileAction() {
-        if (digAction.getId() == PlayerAction.DIG_TO_PILE.getId()) {
+        if (isDigToPile())
             digAction = PlayerAction.DIG;
-            Utils.feedback("The " + getClass().getSimpleName() + " will make default \"Dig\" actions");
-        } else {
+        else
             digAction = PlayerAction.DIG_TO_PILE;
-            Utils.feedback("The " + getClass().getSimpleName() + " will make \"Dig to pile\" actions");
-        }
+        reportToggle("Dig to pile", isDigToPile(), isDigToPile() ? "dug dirt goes to a pile on the ground" : "plain Dig, dug dirt goes to your inventory");
+        if (dirtDiscarder.isEnabled())
+            Utils.consolePrint(isDigToPile()
+                    ? "Discard dirt is on but has nothing to do while dug dirt goes to a pile"
+                    : "Discard dirt is on: the dirt dug into your inventory will be destroyed");
     }
 
     private void toggleDigging(String []input) {
@@ -492,7 +524,7 @@ public class DiggerBot extends Bot{
             if (workMode == WorkMode.Digging) {
                 workMode = WorkMode.Unknown;
                 clearInvalidCorners();
-                Utils.feedback("Digging was disabled");
+                reportToggle("Digging", false);
             } else
                 printInputKeyUsageString(DiggerBot.InputKey.d);
             return;
@@ -502,8 +534,7 @@ public class DiggerBot extends Bot{
             return;
         diggingHeightLimit = height;
         workMode = WorkMode.Digging;
-        Utils.feedback(this.getClass().getSimpleName() +
-                " will dig until " + diggingHeightLimit + " height is reached");
+        reportToggle("Digging", true, "to height " + diggingHeightLimit);
     }
 
     private void toggleTileDiggingMode(String []input) {
@@ -511,7 +542,7 @@ public class DiggerBot extends Bot{
             if (workMode == WorkMode.DiggingTile) {
                 workMode = WorkMode.Unknown;
                 clearInvalidCorners();
-                Utils.feedback("Digging of tile was disabled");
+                reportToggle("Tile digging", false);
             } else
                 printInputKeyUsageString(DiggerBot.InputKey.dtile);
             return;
@@ -527,7 +558,7 @@ public class DiggerBot extends Bot{
             diggingTileInfo = tileInfo;
             workMode = WorkMode.DiggingTile;
             areaAssistant.setMoveRightDistance(2);
-            Utils.feedback("The digging of tile (" + diggingTileInfo.x + "," + diggingTileInfo.y + ") to height " + diggingHeightLimit + " is on");
+            reportToggle("Tile digging", true, "tile " + diggingTileInfo.x + "," + diggingTileInfo.y + " to height " + diggingHeightLimit);
         } catch(NumberFormatException e) {
             Utils.consolePrint("Error on turning the tile digging on: can't parse a number - " + e.getMessage());
         } catch(Exception e) {
@@ -535,28 +566,17 @@ public class DiggerBot extends Bot{
         }
     }
 
-    private void setClicksNumber(String input[]) {
-        Integer value = parseIntArg(input, DiggerBot.InputKey.c, 1, 100);
-        if (value != null)
-            setClicks(value);
-    }
-
-    private void setClicks(int clicks) {
-        this.clicks = clicks;
-        Utils.consolePrint(getClass().getSimpleName() + " will do " + clicks + " actions each time");
-    }
-
     private void selectTool() {
         InventoryMetaItem tool = Utils.selectInventoryTool(new String[]{"shovel"});
         if (tool != null) {
             shovelItem = tool;
-            Utils.feedback(this.getClass().getSimpleName() + " will use " + tool.getDisplayName() + " with QL:" + tool.getQuality() + " DMG:" + tool.getDamage());
+            reportSetting("Tool", tool.getDisplayName() + " (QL:" + tool.getQuality() + " DMG:" + tool.getDamage() + ")");
         }
     }
 
     private void toggleToolRepairing() {
         toolRepairing = !toolRepairing;
-        Utils.feedback("The repairing of the tool is " + onOff(toolRepairing));
+        reportToggle("Repair", toolRepairing);
     }
 
     private enum WorkMode{
@@ -573,22 +593,23 @@ public class DiggerBot extends Bot{
     }
 
     private enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold (0 to 1). Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.95 (95%)",
                 "<threshold>"),
         d("Dig", "Dig until the specified height (in slopes) is reached. With a height it sets the height and turns digging on; without one it turns digging off", "[<height>]"),
         dtp("Dig To Pile", "Toggle the use of \"Dig to pile\" action instead of \"Dig\"", ""),
-        dtile("Tile Digging", "Dig all 4 corners of the current tile until the specified height (in slopes) is reached. With a height it turns tile digging on; without one it turns it off", "[<height>]"),
-        c("Clicks", "Set the amount of actions the bot will do each time", "<clicks>"),
+        dtile("Tile Digging", "Dig all 4 corners of the current tile until the specified height (in slopes) is reached. With a height it turns tile digging on; without one it turns it off. The digger walks between the tile corners at the area speed (see the area_speed key)", "[<height>]"),
+        c("Clicks", Bot.CLICKS_DESCRIPTION + " Default: your action queue size", "<clicks>"),
         l("Levelling", "Toggle the levelling of selected tile", ""),
         la("Area Levelling", "Level the area around player to the specified height (in slopes). With a height it turns area levelling on; without one it turns it off", "[<height>]"),
         r("Repair", "Toggle the repairing of the tool", ""),
-        sm("Surface Mining", "Toggle the surface mining. The bot will do the same but with the pickaxe on the rock", ""),
+        dd("Discard Dirt", "DESTROYS items for good. \"dd on\" or \"dd <name>\" makes the bot destroy every item named exactly \"dirt\" (or the name, e.g. sand, clay) lying loose in your inventory, not in containers, while a dig mode is active; \"dd off\" stops it; \"dd\" alone shows the state. Only matters with the plain Dig action: with Dig to pile (the default, see dtp) dug dirt goes to a pile on the ground", "[on|off] [<item name>]"),
+        sm("Surface Mining", "Toggle the surface mining. The bot will do the same but with the pickaxe on the rock", "", "smine"),
         tool("Tool", "Set the digging tool from selected inventory item", "");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

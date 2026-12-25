@@ -24,6 +24,7 @@ public class GroundItemGetterBot extends Bot {
     public GroundItemGetterBot() {
         registerInputHandler(GroundItemGetterBot.InputKey.a, this::addNewItemName);
         registerInputHandler(GroundItemGetterBot.InputKey.d, this::setDistance);
+        registerInputHandler(GroundItemGetterBot.InputKey.clear, input -> clearItemNames());
         timeout = 500;
     }
 
@@ -110,18 +111,24 @@ public class GroundItemGetterBot extends Bot {
         if (value == null)
             return;
         distance = value;
-        Utils.consolePrint("Distance was set to " + distance + " meters");
+        reportSetting("Distance", distance + " meters");
+    }
+
+    private void clearItemNames() {
+        itemNames.clear();
+        reportSetting("Items", "none");
     }
 
     enum InputKey implements Bot.InputKey {
         d("Distance", "Set the distance (in meters, 1 tile is 4 meters) the bot should look around player in search for items",
                 "<distance>"),
-        a("Add Item", "Add item names to the search list. Separate several names with commas, e.g. \"log, small rock\"", "<item name>");
+        a("Add Item", "Add item names to the search list. Separate several names with commas, e.g. \"log, small rock\"", "<item name>"),
+        clear("Clear Items", "Clear the item name list", "");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

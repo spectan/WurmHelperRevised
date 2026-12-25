@@ -74,9 +74,19 @@ public class CrafterBot extends Bot {
         lines.add("Repair: " + onOff(repairInstrument));
         lines.add("Sort by weight: " + onOff(!noSort));
         lines.add("Combine targets: " + onOff(combineTargets) + ", combine sources: " + onOff(combineSources)
-                + (combineTimeout > 0 ? " (every " + combineTimeout + " ms)" : ""));
+                + (combineTimeout > 0 ? " (every " + Utils.formatDuration(combineTimeout) + ")" : ""));
         lines.add("Single source item: " + onOff(singleSourceItemMode));
         lines.add("Check action queue: " + onOff(!withoutActionsInUse));
+        lines.add("Clicks: " + craftingWindowClicks() + " (the crafting window's action number)");
+    }
+
+    private static String craftingWindowClicks() {
+        try {
+            Object value = Utils.getField(WurmHelper.hud.getCreationWindow(), "selectedActions");
+            return String.valueOf(value);
+        } catch (Exception e) {
+            return "unknown";
+        }
     }
 
     /**
@@ -218,16 +228,12 @@ public class CrafterBot extends Bot {
 
     private void toggleActionNumberChecks() {
         withoutActionsInUse = !withoutActionsInUse;
-        if (withoutActionsInUse) {
-            Utils.feedback(this.getClass().getSimpleName() + " will NOT check action queue");
-        } else {
-            Utils.feedback(this.getClass().getSimpleName() + " will check action queue");
-        }
+        reportToggle("Check action queue", !withoutActionsInUse);
     }
 
     private void toggleSingleSourceItemMode() {
         singleSourceItemMode = !singleSourceItemMode;
-        Utils.feedback("Single source item mode is " + onOff(singleSourceItemMode));
+        reportToggle("Single source item", singleSourceItemMode);
     }
 
     private void setActionNumber(String input[]) {
@@ -237,7 +243,7 @@ public class CrafterBot extends Bot {
         try {
             CreationWindow creationWindow = WurmHelper.hud.getCreationWindow();
             Utils.setField(creationWindow, "selectedActions", num);
-            Utils.feedback("The crafting window will do " + num + " action(s) per click");
+            reportSetting("Clicks", num + " action(s) per click");
         } catch (ReflectiveOperationException e) {
             Utils.consolePrint("Can't set an action number");
         }
@@ -278,50 +284,40 @@ public class CrafterBot extends Bot {
             targetName = null;
             targetX = targetY = 0;
             craftUnfinishedItemMode = true;
-            Utils.feedback("The unfinished item crafting mode is on");
         } else {
             craftUnfinishedItemMode = false;
-            Utils.feedback("The unfinished item crafting mode is off");
         }
+        reportToggle("Unfinished mode", craftUnfinishedItemMode);
     }
 
     private void setCombineTimeout(String input[]) {
-        Integer value = parseIntArg(input, CrafterBot.InputKey.ctimeout, 0, 3600000);
+        Long value = parseDurationArg(input, CrafterBot.InputKey.ctimeout, 0, 3600000);
         if (value != null)
             setCombineTimeout(value);
     }
 
     private void setCombineTimeout(long timeout) {
         this.combineTimeout = timeout;
-        Utils.consolePrint("Timeout for item combining is " + combineTimeout);
+        reportSetting("Combine timeout", Utils.formatDuration(combineTimeout));
     }
 
     private void toggleSourcesCombining() {
         combineSources = !combineSources;
-        if (combineSources) {
-            Utils.feedback("Source combining is on");
-            if (combineTimeout == 0)
-                setCombineTimeout(10000);
-        } else
-            Utils.feedback("Source combining is off");
+        reportToggle("Combine sources", combineSources);
+        if (combineSources && combineTimeout == 0)
+            setCombineTimeout(10000);
     }
 
     private void toggleTargetsCombining() {
         combineTargets = !combineTargets;
-        if (combineTargets) {
-            Utils.feedback("Target combining is on");
-            if (combineTimeout == 0)
-                setCombineTimeout(10000);
-        } else
-            Utils.feedback("Target combining is off");
+        reportToggle("Combine targets", combineTargets);
+        if (combineTargets && combineTimeout == 0)
+            setCombineTimeout(10000);
     }
 
     private void toggleSorting() {
         noSort = !noSort;
-        if (noSort)
-            Utils.feedback(this.getClass().getSimpleName() + " will NOT sort the targets and sources by weight");
-        else
-            Utils.feedback(this.getClass().getSimpleName() + " will sort the targets and sources by weight");
+        reportToggle("Sort by weight", !noSort);
     }
 
     private void setTargetName(String input[]) {
@@ -389,23 +385,23 @@ public class CrafterBot extends Bot {
         ss("Set Source", "Set the source item name. " + CrafterBot.class.getSimpleName()+ " will place item with provided name from your inventory to the source slot(on the left side of crafting window). The name may contain spaces",
                 "<item name>"),
         ssxy("Source XY", "Set the source item fixed point. " + CrafterBot.class.getSimpleName()+ " will place item from that fixed point of screen to the source item slot(on the left side of crafting window)", ""),
-        nosort("Toggle Sorting", "Sorting of source and target items by weight is disabled by default. This key toggles sorting on and off", ""),
+        nosort("Sort By Weight", "Toggle sorting the source and target items by weight. Off by default", "", "sort", "Toggle Sorting"),
         cs("Combine Sources", "Combine source items(on the left side of crafting window)", ""),
         ct("Combine Targets", "Combine target items(on the right side of crafting window)", ""),
-        ctimeout("Combine Timeout", "Set the timeout for item combining in milliseconds", "<milliseconds>"),
-        s("Stamina", "Set the stamina threshold. Player will not do any actions if his stamina is lower than specified threshold",
+        ctimeout("Combine Timeout", "Set how often items are combined (0 to 1h). Turning combining on sets 10s when it is 0. " + Bot.DURATION_HINT, "<milliseconds>"),
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.96 (96%)",
                 "<threshold>"),
         u("Unfinished Mode", "Toggle the special mode in which " + CrafterBot.class.getSimpleName() + " will place an item to the target item slot which is at the top of \"Needed items\" list", ""),
         ssid("Source By ID", "Set an item with provided id to the source slot(on the left side of crafting window)", "<item id>"),
-        an("Clicks", "Set an action number. The number of crafting operations the player will do on each click on continue/create button", "<clicks>"),
-        noan("Toggle Action Check", "Toggles the check for action queue state before the start of each crafting operation. " +
-                "By default " + CrafterBot.class.getSimpleName() + " will check action queue and start crafting operations only when it is empty", ""),
-        s1s("Single Source", "Toggles the setting of single item to source slot of crafting window", "");
+        an("Clicks", "Set the crafting window's action number: how many crafting operations each click on continue/create does (1 to 100)", "<clicks>", "c"),
+        noan("Check Action Queue", "Toggle checking the action queue before each crafting operation. " +
+                "On by default: " + CrafterBot.class.getSimpleName() + " starts crafting operations only when the queue is empty", "", "check", "Toggle Action Check"),
+        s1s("Single Source", "Toggle putting a single item into the source slot of the crafting window", "", "single");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

@@ -87,7 +87,8 @@ public class GainTrackerWindow extends WWindow implements ConsoleListener {
 
     @Override
     public boolean handleInput(String s, Boolean aBoolean) {
-        if (s.equals("toggle_gain_tracker")) {
+        // any spelling: toggle_gain_tracker, toggleGainTracker, toggle gain tracker
+        if (net.ildar.wurm.modules.Conventions.sameCommand(s, "toggle_gain_tracker")) {
             hud.toggleComponent(this);
             return true;
         }
@@ -123,6 +124,11 @@ public class GainTrackerWindow extends WWindow implements ConsoleListener {
         list.reSort();
     }
 
+    /** The marker put before a skill's name while its row flashes after a change (plain ASCII: every font has it). */
+    static String flashPrefix(boolean gain) {
+        return gain ? "+ " : "- ";
+    }
+
     class GainListItem extends TreeListItem {
         GainTracker.Status status;
         float lastLevel;
@@ -133,6 +139,8 @@ public class GainTrackerWindow extends WWindow implements ConsoleListener {
         }
 
         private float fadeFactor = 0.0F;
+        /** "+ " after a gain, "- " after a loss, while the row flashes: the change shows without the colour */
+        private String flashPrefix = "";
 
         void isBeingRenderered() {
             if (this.fadeFactor != 0.0F) {
@@ -146,6 +154,7 @@ public class GainTrackerWindow extends WWindow implements ConsoleListener {
                     this.unsetCustomColor();
                     this.unsetCustomSecondaryColor();
                     this.fadeFactor = 0.0F;
+                    this.flashPrefix = "";
                 }
             }
 
@@ -158,18 +167,20 @@ public class GainTrackerWindow extends WWindow implements ConsoleListener {
                 this.setCustomColor(0.3F, 0.9F, 0.3F);
                 this.setCustomSecondaryColor(0.3F, 0.9F, 0.3F);
                 this.fadeFactor = 0.005f;
+                this.flashPrefix = flashPrefix(true);
                 lastLevel = status.skill.getValue();
             } else if (status.skill.getValue() < lastLevel) {
                 this.setCustomColor(0.9F, 0.3F, 0.3F);
                 this.setCustomSecondaryColor(0.9F, 0.3F, 0.3F);
                 this.fadeFactor = 0.005f;
+                this.flashPrefix = flashPrefix(false);
                 lastLevel = status.skill.getValue();
             }
         }
 
         @Override
         String getName() {
-            return status.skill.getName();
+            return flashPrefix + status.skill.getName();
         }
 
         @Override
@@ -193,7 +204,8 @@ public class GainTrackerWindow extends WWindow implements ConsoleListener {
                 GainTracker.Status other = ((GainListItem) o).status;
                 switch (i) {
                     case -2:
-                        return getName().compareToIgnoreCase(o.getName());
+                        // by the skill name alone, so a flashing "+ "/"- " row does not jump
+                        return status.skill.getName().compareToIgnoreCase(other.skill.getName());
                     case 0:
                         return Float.compare(status.skill.getValue(), other.skill.getValue());
                     case 1:

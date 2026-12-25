@@ -21,8 +21,8 @@ public class MapRendererTopographic extends AbstractSurfaceRenderer {
 		if (xo < 0)
 			xo = 0;
 
-		final BufferedImage bi2 = reuseImage(lWidth, lWidth);
-		final int[] data = pixels(bi2);
+		final BufferedImage bi2 = mapImage.reuse(lWidth, lWidth);
+		final int[] data = MapImage.pixels(bi2);
 
 		for (int x = 0; x < lWidth; x++) {
 			for (int y = lWidth - 1; y >= 0; y--) {
@@ -59,12 +59,12 @@ public class MapRendererTopographic extends AbstractSurfaceRenderer {
 				}
 
 				if (px == x + xo && py == y + yo) {
-					r = Color.RED.getRed();
-					g = 0;
-					b = 0;
+					r = RenderType.markerColor.getRed();
+					g = RenderType.markerColor.getGreen();
+					b = RenderType.markerColor.getBlue();
 				}
 
-				data[x + y * lWidth] = rgb(r, g, b);
+				data[x + y * lWidth] = MapImage.rgb(r, g, b);
 			}
 		}
 

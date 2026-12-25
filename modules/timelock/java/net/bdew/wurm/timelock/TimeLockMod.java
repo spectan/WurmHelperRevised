@@ -27,7 +27,7 @@ public class TimeLockMod implements WurmMod, Initable, PreInitable {
     }
 
     public static boolean handleInput(final String cmd, final String[] data) {
-        if (cmd.equals("timelock")) {
+        if (net.ildar.wurm.modules.Conventions.sameCommand(cmd, "timelock")) {
             if (data.length == 2) {
                 if (data[1].equals("off")) {
                     timeLock = -1;

@@ -38,6 +38,13 @@ public class TreeCutterBot extends Bot{
     /** When chops were last queued on each felled tree, so a tree is not chopped at again while they run. */
     private final Map<Long, Long> chopSentAt = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long CHOP_RETRY_MS = 15000;
+    /** How long the progress bar must stay empty after the last queued action before everything queued counts as over. */
+    private static final long SETTLE_MS = 2000;
+    /** When the progress bar went empty after the last queued action, 0 while something runs (bot thread only). */
+    private long idleSince;
+    /** The felled tree the last chops were queued on, -1 once they are over; and whether anything ran since. */
+    private long choppingTree = -1;
+    private boolean choppingProgressed;
 
     private volatile long toolId;
     private InventoryMetaItem selectedTool;
@@ -51,7 +58,7 @@ public class TreeCutterBot extends Bot{
 
     public TreeCutterBot(){
         registerStaminaThresholdHandler(InputKey.s);
-        registerInputHandler(InputKey.c, this::setMaxActions);
+        registerClicksHandler(InputKey.c, () -> maxActions, value -> maxActions = value);
         registerInputHandler(InputKey.a, this::setMinAge);
         registerInputHandler(InputKey.tool, input -> selectTool());
         registerInputHandler(InputKey.al, input-> showAgesList());
@@ -75,13 +82,12 @@ public class TreeCutterBot extends Bot{
 
     @Override
     void describeSettings(List<String> lines) {
-        lines.add("Clicks: " + maxActions);
         lines.add("Tree types: " + (treeType.isEmpty() ? "all" : treeType));
         lines.add("Minimal tree age: " + minTreeAge.name);
         lines.add("Bush cutting: " + onOff(bushCutting));
         lines.add("Sprouting trees cutting: " + onOff(sproutingTreeCutting));
         lines.add("Chop up felled trees: " + onOff(chopFelled) + " within " + distance + " meters");
-        lines.add("Tool: " + (selectedTool != null ? selectedTool.getDisplayName() : "a hatchet from the inventory (looked up on start)"));
+        lines.add(toolLine(selectedTool, "a hatchet from the inventory"));
         areaAssistant.describeSettings(lines);
     }
 
@@ -106,16 +112,36 @@ public class TreeCutterBot extends Bot{
 
         ServerConnectionListenerClass sscc = WurmHelper.hud.getWorld().getServerConnection().getServerConnectionListener();
         registerEventProcessors();
+        idleSince = 0;
+        choppingTree = -1;
         while (isActive()) {
             waitOnPause();
             float progress = Utils.getField(progressBar, "progress");
+            long now = System.currentTimeMillis();
 
-            if (Math.abs(lastActionFinishedTime - System.currentTimeMillis()) > 10000 && hasStamina(staminaThreshold))
+            if (Math.abs(lastActionFinishedTime - now) > 10000 && hasStamina(staminaThreshold))
                 queuedTiles.clear();
 
-            if (chopFelled && progress == 0f && hasStamina(staminaThreshold) && chopNearestFelledTree(sscc)) {
-                // nothing is running, so the cuts that were being waited for are over
+            // The bar is briefly empty between queued actions, so only when it stayed empty for SETTLE_MS after the
+            // last one is everything queued over. Then the queued cuts are forgotten, and the felled tree chopped last
+            // is chopped again at once if it is still there (it may need more than one round of chops). A tree whose
+            // chops never ran at all (out of reach?) waits CHOP_RETRY_MS instead. The area tour waits for all this.
+            if (progress != 0f) {
+                idleSince = 0;
+                choppingProgressed = true;
+            } else if (idleSince == 0) {
+                idleSince = now;
+            }
+            boolean settled = idleSince != 0 && now - idleSince >= SETTLE_MS;
+            if (settled) {
                 queuedTiles.clear();
+                if (choppingTree != -1 && choppingProgressed)
+                    chopSentAt.remove(choppingTree);
+                choppingTree = -1;
+            }
+
+            if (chopFelled && settled && hasStamina(staminaThreshold) && chopNearestFelledTree(sscc)) {
+                idleSince = System.currentTimeMillis();
                 sleep(timeout);
                 continue;
             }
@@ -146,11 +172,14 @@ public class TreeCutterBot extends Bot{
                                     new long[]{Tiles.getTileId(checkedtiles[tileIndex][0], checkedtiles[tileIndex][1], 0)},
                                     PlayerAction.CUT_DOWN);
                             lastActionFinishedTime = System.currentTimeMillis();
+                            idleSince = lastActionFinishedTime;
                             queuedTiles.add(coordsPair);
                         }
                     }
                 }
-                if (queuedTiles.size() == 0 && areaAssistant.areaTourActivated() && progress == 0f)
+                // with chopping on, move on only once nothing is queued and no felled tree here is left to chop
+                boolean idle = chopFelled ? settled && choppingTree == -1 : progress == 0f;
+                if (queuedTiles.size() == 0 && areaAssistant.areaTourActivated() && idle)
                     areaAssistant.areaNextPosition();
 
             }
@@ -199,6 +228,8 @@ public class TreeCutterBot extends Bot{
         for (int i = 0; i < maxActions; i++)
             world.getServerConnection().sendAction(toolId, new long[]{nearest.getId()}, PlayerAction.CHOP_UP);
         chopSentAt.put(nearest.getId(), now);
+        choppingTree = nearest.getId();
+        choppingProgressed = false;
         return true;
     }
 
@@ -266,7 +297,7 @@ public class TreeCutterBot extends Bot{
 
     private void toggleChopFelled() {
         chopFelled = !chopFelled;
-        Utils.feedback("Chopping up felled trees is " + onOff(chopFelled));
+        reportToggle("Chop up felled trees", chopFelled);
     }
 
     private void setDistance(String[] input) {
@@ -274,7 +305,7 @@ public class TreeCutterBot extends Bot{
         if (value == null)
             return;
         distance = value;
-        Utils.consolePrint("New lookup distance for felled trees is " + distance + " meters");
+        reportSetting("Felled tree distance", distance + " meters");
     }
 
     private void setTreeType(String[] strings) {
@@ -286,19 +317,19 @@ public class TreeCutterBot extends Bot{
         types = types.toLowerCase();
         if (types.equals("all") || types.equals("any")) {
             treeType = "";
-            Utils.feedback("The bot will cut all tree types");
+            reportSetting("Tree types", "all");
             return;
         }
         treeType = types;
-        Utils.feedback("The bot will cut " + treeType);
+        reportSetting("Tree types", treeType);
     }
     private void toggleBushCutting() {
         bushCutting=!bushCutting;
-        Utils.feedback("Bush cutting is " + onOff(bushCutting));
+        reportToggle("Bush cutting", bushCutting);
     }
     private void toggleSproutingTreeCutting() {
         sproutingTreeCutting = !sproutingTreeCutting;
-        Utils.feedback("Sprouting trees cutting is " + onOff(sproutingTreeCutting));
+        reportToggle("Sprouting trees cutting", sproutingTreeCutting);
     }
     private void setMinAge(String[] input) {
         String ageName = joinArgs(input);
@@ -312,15 +343,7 @@ public class TreeCutterBot extends Bot{
             return;
         }
         minTreeAge = age;
-        Utils.feedback("Minimal tree age set to " + minTreeAge.name);
-    }
-
-    private void setMaxActions(String[] input) {
-        Integer num = parseIntArg(input, TreeCutterBot.InputKey.c, 1, 100);
-        if (num == null)
-            return;
-        this.maxActions = num;
-        Utils.consolePrint(getClass().getSimpleName() + " will do " + maxActions + " chops each time");
+        reportSetting("Minimal tree age", minTreeAge.name);
     }
 
     private void selectTool() {
@@ -328,7 +351,7 @@ public class TreeCutterBot extends Bot{
         if (tool != null) {
             selectedTool = tool;
             toolId = tool.getId();
-            Utils.feedback(this.getClass().getSimpleName() + " will use " + tool.getDisplayName() + " with QL:" + tool.getQuality() + " DMG:" + tool.getDamage());
+            reportSetting("Tool", tool.getDisplayName() + " (QL:" + tool.getQuality() + " DMG:" + tool.getDamage() + ")");
         }
     }
 
@@ -339,10 +362,10 @@ public class TreeCutterBot extends Bot{
     }
 
     private enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold. Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.96 (96%)",
                 "<threshold>"),
         tt("Tree Type", "Set tree types for chopping, e.g. \"birch oak\" or \"birch, oak\". Use \"all\" to chop all trees again (the default)", "<tree types>"),
-        c("Clicks", "Set the number of chops queued each time", "<clicks>"),
+        c("Clicks", Bot.CLICKS_DESCRIPTION + " Default: your action queue size", "<clicks>"),
         a("Age Limit", "Set minimal tree age for chopping by name or abbreviation, e.g. \"oa\" or \"old\" (see the \"al\" key). Chop all trees by default", "<age>"),
         tool("Tool", "Use the item selected in your inventory as the cutting tool (a hatchet is looked up on start otherwise)", ""),
         al("Age List", "Show the tree ages and their abbreviations", ""),
@@ -353,8 +376,8 @@ public class TreeCutterBot extends Bot{
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

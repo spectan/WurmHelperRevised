@@ -15,6 +15,7 @@ import java.util.Properties;
 import java.util.logging.Level;
 import net.encode.wurmesp.Unit;
 import net.encode.wurmesp.WurmEspMod;
+import net.ildar.wurm.modules.Conventions;
 
 public class ConfigUtils {
     /**
@@ -84,8 +85,17 @@ public class ConfigUtils {
         WurmEspMod.soundspecial = properties.getProperty("soundspecial", WurmEspMod.soundspecial);
         WurmEspMod.sounditem = properties.getProperty("sounditem", WurmEspMod.sounditem);
         WurmEspMod.soundunique = properties.getProperty("soundunique", WurmEspMod.soundunique);
-        WurmEspMod.conditionedcolorsallways = Boolean.valueOf(properties.getProperty("conditionedcolorsallways", Boolean.toString(WurmEspMod.conditionedcolorsallways)));
-        WurmEspMod.championmcoloralways = Boolean.valueOf(properties.getProperty("championmcoloralways", Boolean.toString(WurmEspMod.championmcoloralways)));
+        // renamed (the old names had typos); the old spellings are still read
+        WurmEspMod.conditionedcolorsallways = Conventions.parseSwitch(Conventions.property(properties,
+                "conditionedColorsAlways", "conditionedcolorsallways"), WurmEspMod.conditionedcolorsallways);
+        WurmEspMod.championmcoloralways = Conventions.parseSwitch(Conventions.property(properties,
+                "championColorAlways", "championmcoloralways"), WurmEspMod.championmcoloralways);
+        WurmEspMod.colorTileFlat = tileColor(properties, "colorTileFlat", WurmEspMod.colorTileFlat);
+        WurmEspMod.colorTileSlope = tileColor(properties, "colorTileSlope", WurmEspMod.colorTileSlope);
+        WurmEspMod.colorTileNotRideable = tileColor(properties, "colorTileNotRideable", WurmEspMod.colorTileNotRideable);
+        WurmEspMod.colorTileFlower = tileColor(properties, "colorTileFlower", WurmEspMod.colorTileFlower);
+        WurmEspMod.colorTileHighlight = tileColor(properties, "colorTileHighlight", WurmEspMod.colorTileHighlight);
+        WurmEspMod.tileAlpha = alphaProp(properties, "tileAlpha", WurmEspMod.tileAlpha);
         Unit.colorPlayers = ConfigUtils.colorStringToFloatA(properties.getProperty("colorPlayers", ConfigUtils.colorFloatAToString(Unit.colorPlayers)));
         Unit.colorPlayersEnemy = ConfigUtils.colorStringToFloatA(properties.getProperty("colorPlayersEnemy", ConfigUtils.colorFloatAToString(Unit.colorPlayersEnemy)));
         Unit.colorMobs = ConfigUtils.colorStringToFloatA(properties.getProperty("colorMobs", ConfigUtils.colorFloatAToString(Unit.colorMobs)));
@@ -223,8 +233,14 @@ public class ConfigUtils {
         p.setProperty("soundspecial", WurmEspMod.soundspecial);
         p.setProperty("sounditem", WurmEspMod.sounditem);
         p.setProperty("soundunique", WurmEspMod.soundunique);
-        p.setProperty("conditionedcolorsallways", Boolean.toString(WurmEspMod.conditionedcolorsallways));
-        p.setProperty("championmcoloralways", Boolean.toString(WurmEspMod.championmcoloralways));
+        p.setProperty("conditionedColorsAlways", Boolean.toString(WurmEspMod.conditionedcolorsallways));
+        p.setProperty("championColorAlways", Boolean.toString(WurmEspMod.championmcoloralways));
+        p.setProperty("colorTileFlat", ConfigUtils.colorFloatAToString(WurmEspMod.colorTileFlat));
+        p.setProperty("colorTileSlope", ConfigUtils.colorFloatAToString(WurmEspMod.colorTileSlope));
+        p.setProperty("colorTileNotRideable", ConfigUtils.colorFloatAToString(WurmEspMod.colorTileNotRideable));
+        p.setProperty("colorTileFlower", ConfigUtils.colorFloatAToString(WurmEspMod.colorTileFlower));
+        p.setProperty("colorTileHighlight", ConfigUtils.colorFloatAToString(WurmEspMod.colorTileHighlight));
+        p.setProperty("tileAlpha", Float.toString(WurmEspMod.tileAlpha));
         p.setProperty("colorPlayers", ConfigUtils.colorFloatAToString(Unit.colorPlayers));
         p.setProperty("colorPlayersEnemy", ConfigUtils.colorFloatAToString(Unit.colorPlayersEnemy));
         p.setProperty("colorMobs", ConfigUtils.colorFloatAToString(Unit.colorMobs));
@@ -289,14 +305,49 @@ public class ConfigUtils {
         return parts.toArray(new String[0]);
     }
 
-    private static float[] colorStringToFloatA(String color) {
-        try {
-            String[] colors = color.split(",");
-            return new float[]{Float.parseFloat(colors[0].trim()) / 255.0f, Float.parseFloat(colors[1].trim()) / 255.0f, Float.parseFloat(colors[2].trim()) / 255.0f};
-        } catch (RuntimeException e) {
+    /**
+     * "R,G,B" as 0-255 integers (as this file has always used) or as 0-1 decimals ("1.0,0.5,0");
+     * see {@link Conventions#parseColor}.
+     */
+    static float[] colorStringToFloatA(String color) {
+        float[] c = Conventions.parseColor(color, false, null);
+        if (c == null) {
             // a malformed color must not take the whole module down
-            WurmEspMod.logger.log(Level.WARNING, "[WurmEspMod] Bad color \"" + color + "\", using white");
+            if (WurmEspMod.logger != null)
+                WurmEspMod.logger.log(Level.WARNING, "[WurmEspMod] Bad color \"" + color + "\", using white");
             return new float[]{1.0f, 1.0f, 1.0f};
+        }
+        return c;
+    }
+
+    /** A tile colour: kept as it is when the entry is missing (files from before it existed) or not a colour. */
+    private static float[] tileColor(Properties properties, String key, float[] current) {
+        String value = properties.getProperty(key);
+        if (value == null || value.trim().isEmpty())
+            return current;
+        float[] c = Conventions.parseColor(value, false, null);
+        if (c == null) {
+            if (WurmEspMod.logger != null)
+                WurmEspMod.logger.log(Level.WARNING, "[WurmEspMod] Bad color " + key + "=\"" + value + "\", keeping " + colorFloatAToString(current));
+            return current;
+        }
+        return c;
+    }
+
+    /** An opacity 0-1 (a value above 1 is read as 0-255); kept as it is when missing or not a number. */
+    private static float alphaProp(Properties properties, String key, float current) {
+        String value = properties.getProperty(key);
+        if (value == null || value.trim().isEmpty())
+            return current;
+        try {
+            float a = Float.parseFloat(value.trim());
+            if (Float.isNaN(a))
+                return current;
+            if (a > 1.0f)
+                a /= 255.0f;
+            return Math.max(0.0f, Math.min(1.0f, a));
+        } catch (NumberFormatException e) {
+            return current;
         }
     }
 

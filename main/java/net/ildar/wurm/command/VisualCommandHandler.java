@@ -10,7 +10,7 @@ public class VisualCommandHandler {
             @Override
             public void handle(String[] args) {
                 WurmHelper.hideMount = !WurmHelper.hideMount;
-                Utils.consolePrint("Mount is now %s", WurmHelper.hideMount ? "hidden" : "visible");
+                Utils.feedback("Mount is now %s", WurmHelper.hideMount ? "hidden" : "visible");
             }
         });
 
@@ -19,7 +19,7 @@ public class VisualCommandHandler {
             @Override
             public void handle(String[] args) {
                 WurmHelper.hideStructures = !WurmHelper.hideStructures;
-                Utils.consolePrint("Structures are now %s", WurmHelper.hideStructures ? "hidden" : "visible");
+                Utils.feedback("Structures are now %s", WurmHelper.hideStructures ? "hidden" : "visible");
             }
         });
 
@@ -28,7 +28,7 @@ public class VisualCommandHandler {
             @Override
             public void handle(String[] args) {
                 WurmHelper.showTileCoords = !WurmHelper.showTileCoords;
-                Utils.consolePrint("Tile coordinates are now %s", WurmHelper.showTileCoords ? "visible" : "hidden");
+                Utils.feedback("Corner height in tile tooltips is now %s", WurmHelper.showTileCoords ? "on" : "off");
             }
         });
     }

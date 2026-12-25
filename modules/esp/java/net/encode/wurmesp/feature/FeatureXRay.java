@@ -42,7 +42,6 @@ extends Feature {
             return;
         }
         // built off to the side and swapped in whole, so the renderer never sees a half-filled list
-        java.util.List<float[]> built = new java.util.ArrayList<>();
         Map<Integer, RenderUtils.LineBatchBuilder> builders = new LinkedHashMap<>();
         Map<Integer, float[]> colors = new LinkedHashMap<>();
         WurmEspMod._caveBuffer = this.world.getCaveBuffer();
@@ -71,7 +70,6 @@ extends Feature {
                     float y0 = curY + 0.2f;
                     float x1 = nextX - 0.2f;
                     float y1 = nextY - 0.2f;
-                    built.add(new float[]{x0, y0, x1, y1, colorF[0], colorF[1], colorF[2]});
                     // the box goes from 0 to 3 high; queue() lifts it to the player's height with the model matrix
                     float z0 = 0.0f;
                     float z1 = 3.0f;
@@ -115,8 +113,26 @@ extends Feature {
             }
             next.add(new OreBatch(rgb, colors.get(rgb), lines));
         }
-        WurmEspMod._terrain = new java.util.concurrent.CopyOnWriteArrayList<>(built);
         this.batches = next;
+    }
+
+    @Override
+    protected void deleteBuffers() {
+        // a refresh still running on its thread may publish a list after this; its batches hold no GL
+        // buffers until drawn (a deleted LineBatch makes them again when it is rendered)
+        List<OreBatch> current = this.batches;
+        this.batches = null;
+        deleteAll(this.drawn);
+        deleteAll(current);
+        this.drawn = null;
+    }
+
+    private static void deleteAll(List<OreBatch> list) {
+        if (list != null) {
+            for (OreBatch batch : list) {
+                batch.lines.delete();
+            }
+        }
     }
 
     @Override

@@ -703,22 +703,22 @@ public class AssistantBot extends Bot {
         lines.add("Eating: " + onOff(eating) + (eating ? " (target id: " + foodId + ")" : ""));
         lines.add("Praying: " + onOff(praying)
                 + " (" + (praying ? "altar: " + describeTarget(altarName, altarId) + ", " : "")
-                + "timeout: " + prayingTimeout + " ms, stamina: " + prayStamina
+                + "timeout: " + Utils.formatDuration(prayingTimeout) + ", stamina: " + prayStamina
                 + ", count: " + (prayCount == 0 ? "max" : String.valueOf(prayCount)) + ")");
         lines.add("Sacrificing: " + onOff(sacrificing)
                 + " (" + (sacrificing ? "altar: " + describeTarget(sacrificeAltarName, sacrificeAltarId) + ", " : "")
-                + "timeout: " + sacrificeTimeout + " ms)");
+                + "timeout: " + Utils.formatDuration(sacrificeTimeout) + ")");
         lines.add("Kindling burning: " + onOff(kindlingBurning)
                 + " (" + (kindlingBurning ? "forge: " + describeTarget(forgeName, forgeId) + ", " : "")
-                + "timeout: " + kindlingBurningTimeout + " ms)");
+                + "timeout: " + Utils.formatDuration(kindlingBurningTimeout) + ")");
         lines.add("Trash cleaning: " + onOff(trashCleaning)
                 + " (" + (trashCleaning ? "trash bin: " + describeTarget(trashBinName, trashBinId) + ", " : "")
-                + "timeout: " + trashCleaningTimeout + " ms)");
+                + "timeout: " + Utils.formatDuration(trashCleaningTimeout) + ")");
         lines.add("Lockpicking: " + onOff(lockpicking)
                 + " (" + (lockpicking ? "target id: " + chestId + ", " : "")
-                + "timeout: " + lockpickingTimeout + " ms)");
+                + "timeout: " + Utils.formatDuration(lockpickingTimeout) + ")");
         lines.add("Butchering: " + onOff(butchering));
-        lines.add("Burying: " + onOff(burying) + " (bury all: " + onOff(buryAll) + ", delay: " + buryDelay + " ms)");
+        lines.add("Burying: " + onOff(burying) + " (bury all: " + onOff(buryAll) + ", delay: " + Utils.formatDuration(buryDelay) + ")");
         lines.add("Corpse blacklist: " + (blacklistedCorpseNames.isEmpty() ? "empty" : String.join(", ", blacklistedCorpseNames)));
         lines.add("Grooming: " + onOff(grooming));
         lines.add("No target: " + onOff(notarget));
@@ -765,9 +765,9 @@ public class AssistantBot extends Bot {
     }
 
     private void handleTimeoutInput(String[] input, InputKey key, IntConsumer changeTimeout) {
-        Integer timeout = parseIntArg(input, key, 100, Integer.MAX_VALUE);
+        Long timeout = parseDurationArg(input, key, 100, Integer.MAX_VALUE);
         if (timeout != null)
-            changeTimeout.accept(timeout);
+            changeTimeout.accept((int) (long) timeout);
     }
 
     /**
@@ -810,17 +810,17 @@ public class AssistantBot extends Bot {
         this.altarName = item.getDisplayName();
         lastPrayer = 0;
         praying = true;
-        Utils.feedback(this.getClass().getSimpleName() + " praying on " + item.getDisplayName() + " is on!");
+        reportToggle("Praying", true, "on " + item.getDisplayName());
     }
 
     private void changeKindlingBurnsTimeout(int timeout) {
         kindlingBurningTimeout = timeout;
-        Utils.consolePrint("Current kindling burn timeout is " + kindlingBurningTimeout + " milliseconds");
+        reportSetting("Kindling timeout", Utils.formatDuration(kindlingBurningTimeout));
     }
 
     private void changePrayerTimeout(int timeout) {
         prayingTimeout = timeout;
-        Utils.consolePrint("Current prayer timeout is " + prayingTimeout + " milliseconds");
+        reportSetting("Prayer timeout", Utils.formatDuration(prayingTimeout));
     }
 
     private void setPrayerStamina(String[] input) {
@@ -828,7 +828,7 @@ public class AssistantBot extends Bot {
         if (newStamina == null)
             return;
         prayStamina = newStamina;
-        Utils.consolePrint("The bot will pray when stamina is at least " + prayStamina);
+        reportSetting("Prayer stamina", prayStamina);
     }
 
     private void setPrayerCount(String[] input) {
@@ -836,31 +836,28 @@ public class AssistantBot extends Bot {
         if (newCount == null)
             return;
         prayCount = newCount;
-        if (prayCount == 0)
-            Utils.consolePrint("The bot will queue as many prayers as possible");
-        else
-            Utils.consolePrint("The bot will queue " + prayCount + " prayer(s) at a time");
+        reportSetting("Prayer count", prayCount == 0 ? "max (as many as the action queue allows)" : String.valueOf(prayCount));
     }
 
     private void changeTrashCleaningTimeout(int timeout) {
         trashCleaningTimeout = timeout;
-        Utils.consolePrint("Current trash cleaning timeout is " + trashCleaningTimeout + " milliseconds");
+        reportSetting("Trash timeout", Utils.formatDuration(trashCleaningTimeout));
     }
 
     private void changeSacrificeTimeout(int timeout) {
         sacrificeTimeout = timeout;
-        Utils.consolePrint("Current sacrifice timeout is " + sacrificeTimeout + " milliseconds");
+        reportSetting("Sacrifice timeout", Utils.formatDuration(sacrificeTimeout));
     }
 
     private void changeLockpickingTimeout(int timeout) {
         lockpickingTimeout = timeout;
-        Utils.consolePrint("Current lockpicking timeout is " + lockpickingTimeout + " milliseconds");
+        reportSetting("Lockpick timeout", Utils.formatDuration(lockpickingTimeout));
     }
 
     private void toggleTrashCleaning() {
         if (trashCleaning) {
             trashCleaning = false;
-            Utils.feedback(this.getClass().getSimpleName() + " trash cleaning is off!");
+            reportToggle("Trash cleaning", false);
         } else
             enableTrashCleaning(0);
     }
@@ -883,7 +880,7 @@ public class AssistantBot extends Bot {
         this.trashBinName = name;
         lastTrashCleaning = 0;
         trashCleaning = true;
-        Utils.feedback(this.getClass().getSimpleName() + " trash cleaning is on! Trash bin: " + describeTarget(name, trashBinId));
+        reportToggle("Trash cleaning", true, "trash bin: " + describeTarget(name, trashBinId));
     }
 
     private void showSpellList() {
@@ -907,13 +904,13 @@ public class AssistantBot extends Bot {
         }
         if (enchant == null && casting) {
             casting = false;
-            Utils.feedback("Spellcasts are off!");
+            reportToggle("Casting", false);
             return;
         }
         if (enchant != null)
             spellToCast = enchant;
         if (casting) {
-            Utils.feedback("The spell " + spellToCast.displayName() + " will be cast");
+            reportToggle("Casting", true, "spell: " + spellToCast.displayName());
             return;
         }
         try {
@@ -928,7 +925,7 @@ public class AssistantBot extends Bot {
             statuetteId = statuette.getId();
             wovCasting = false;
             casting = true;
-            Utils.feedback("Spellcasts are on! The spell " + spellToCast.displayName() + " will be cast");
+            reportToggle("Casting", true, "spell: " + spellToCast.displayName());
         } catch (Exception e) {
             Utils.consolePrint(this.getClass().getSimpleName() + " has encountered an error - " + e.getMessage());
             Utils.consolePrint(e.toString());
@@ -939,7 +936,7 @@ public class AssistantBot extends Bot {
     private void togglePraying() {
         if (praying) {
             praying = false;
-            Utils.feedback("Praying is off!");
+            reportToggle("Praying", false);
         } else
             enablePraying(0);
     }
@@ -962,13 +959,13 @@ public class AssistantBot extends Bot {
         this.altarName = name;
         lastPrayer = 0;
         praying = true;
-        Utils.feedback(this.getClass().getSimpleName() + " praying is on! Altar: " + describeTarget(name, altarId));
+        reportToggle("Praying", true, "altar: " + describeTarget(name, altarId));
     }
 
     private void toggleSacrificing() {
         if (sacrificing) {
             sacrificing = false;
-            Utils.feedback("Sacrificing is off!");
+            reportToggle("Sacrificing", false);
         } else
             enableSacrificing(0);
     }
@@ -991,13 +988,13 @@ public class AssistantBot extends Bot {
         sacrificeAltarName = name;
         lastSacrifice = 0;
         sacrificing = true;
-        Utils.feedback(this.getClass().getSimpleName() + " sacrificing is on! Altar: " + describeTarget(name, altarId));
+        reportToggle("Sacrificing", true, "altar: " + describeTarget(name, altarId));
     }
 
     private void toggleKindlingBurns() {
         if (kindlingBurning) {
             kindlingBurning = false;
-            Utils.feedback("Kindling burning is off!");
+            reportToggle("Kindling burning", false);
         } else
             enableKindlingBurns(0);
     }
@@ -1020,13 +1017,13 @@ public class AssistantBot extends Bot {
         this.forgeName = name;
         lastBurning = 0;
         kindlingBurning = true;
-        Utils.feedback(this.getClass().getSimpleName() + " kindling burning is on! Forge: " + describeTarget(name, forgeId));
+        reportToggle("Kindling burning", true, "forge: " + describeTarget(name, forgeId));
     }
 
     private void toggleWOVCasting() {
         if (wovCasting) {
             wovCasting = false;
-            Utils.feedback("Wisdom of Vynora casting is off!");
+            reportToggle("Wisdom of Vynora casting", false);
             return;
         }
         try {
@@ -1042,7 +1039,7 @@ public class AssistantBot extends Bot {
             boolean wasCasting = casting;
             casting = false;
             wovCasting = true;
-            Utils.feedback("Wisdom of Vynora spellcasts are on!" + (wasCasting ? " Other spellcasts are off" : ""));
+            reportToggle("Wisdom of Vynora casting", true, wasCasting ? "other casting turned off" : null);
         } catch (Exception e) {
             Utils.consolePrint(this.getClass().getSimpleName() + " has encountered an error - " + e.getMessage());
             Utils.consolePrint(e.toString());
@@ -1053,7 +1050,7 @@ public class AssistantBot extends Bot {
     private void toggleLockpicking() {
         if (lockpicking) {
             lockpicking = false;
-            Utils.feedback("Lockpicking is off!");
+            reportToggle("Lockpicking", false);
         } else
             enableLockpicking(0);
     }
@@ -1072,13 +1069,13 @@ public class AssistantBot extends Bot {
         this.chestId = chestId;
         lastLockpicking = 0;
         lockpicking = true;
-        Utils.feedback("Lockpicking is on! Target id: " + chestId);
+        reportToggle("Lockpicking", true, "target id: " + chestId);
     }
 
     private void toggleDrinking() {
         if (drinking) {
             drinking = false;
-            Utils.feedback("Drinking is off!");
+            reportToggle("Drinking", false);
         } else
             enableDrinking(0);
     }
@@ -1096,13 +1093,13 @@ public class AssistantBot extends Bot {
         }
         waterId = targetId;
         drinking = true;
-        Utils.feedback("Drinking is on! Target id: " + targetId);
+        reportToggle("Drinking", true, "target id: " + targetId);
     }
 
     private void toggleEating() {
         if (eating) {
             eating = false;
-            Utils.feedback("Eating is off!");
+            reportToggle("Eating", false);
             return;
         }
         long targetId = getTargetUnderMouse();
@@ -1112,14 +1109,14 @@ public class AssistantBot extends Bot {
         }
         foodId = targetId;
         eating = true;
-        Utils.feedback("Eating is on! Target id: " + targetId);
+        reportToggle("Eating", true, "target id: " + targetId);
     }
 
     private void toggleButchering() {
         if (butchering) {
             butchering = false;
             butcheringKnife = -10;
-            Utils.feedback("Bot will no longer butcher corpses");
+            reportToggle("Butchering", false);
             return;
         }
         InventoryMetaItem item = Utils.locateToolItem("butchering knife");
@@ -1129,7 +1126,7 @@ public class AssistantBot extends Bot {
         }
         butcheringKnife = item.getId();
         butchering = true;
-        Utils.feedback("Bot will butcher corpses");
+        reportToggle("Butchering", true);
     }
 
     private void toggleBurying() {
@@ -1138,7 +1135,7 @@ public class AssistantBot extends Bot {
             burying = false;
             shovel = -10;
             pickaxe = -10;
-            Utils.feedback("Bot will no longer bury corpses");
+            reportToggle("Burying", false);
             return;
         }
         InventoryMetaItem item = Utils.locateToolItem("shovel");
@@ -1155,25 +1152,20 @@ public class AssistantBot extends Bot {
         } else
             pickaxe = item.getId();
         burying = true;
-        Utils.feedback("Bot will bury corpses using %s", buryAll ? "\"Bury all\" action" : "normal bury action");
+        reportToggle("Burying", true, buryAll ? "\"Bury all\" action" : "normal bury action");
     }
 
     private void toggleBuryAll() {
         buryAll ^= true;
-        Utils.feedback(
-            "Bot will use %s",
-            buryAll ?
-                "\"Bury all\" action" :
-                "normal bury action (items will spill onto ground!)"
-        );
+        reportToggle("Bury all", buryAll, buryAll ? null : "normal bury action, items will spill onto the ground!");
     }
 
     private void setBuryDelay(String[] input) {
-        Integer newBuryDelay = parseIntArg(input, AssistantBot.InputKey.bud, 0, Integer.MAX_VALUE);
+        Long newBuryDelay = parseDurationArg(input, AssistantBot.InputKey.bud, 0, Integer.MAX_VALUE);
         if (newBuryDelay == null)
             return;
         buryDelay = newBuryDelay;
-        Utils.consolePrint("Bot will bury corpses after %d milliseconds", buryDelay);
+        reportSetting("Bury delay", Utils.formatDuration(buryDelay));
     }
 
     private void addCorpseBlacklist(String[] input) {
@@ -1201,7 +1193,7 @@ public class AssistantBot extends Bot {
         if (grooming) {
             grooming = false;
             groomingBrush = -10;
-            Utils.feedback("Bot will no longer groom creatures");
+            reportToggle("Grooming", false);
             return;
         }
         InventoryMetaItem item = Utils.locateToolItem("grooming brush");
@@ -1211,26 +1203,18 @@ public class AssistantBot extends Bot {
         }
         groomingBrush = item.getId();
         grooming = true;
-        Utils.feedback("Bot will groom creatures");
+        reportToggle("Grooming", true);
     }
 
     private void toggleNotarget() {
         notarget ^= true;
-        Utils.feedback(
-            "Bot will%s notarget far-away creatures",
-            notarget ?
-            "" :
-            " no longer"
-        );
+        reportToggle("No target", notarget, notarget ? "far-away creatures are untargeted" : null);
     }
 
     private void toggleLumpHeating() {
         if(lumpHeatingInventory != null) {
             lumpHeatingInventory = null;
-            Utils.feedback(
-                "%s will no longer keep lumps heated",
-                AssistantBot.class.getSimpleName()
-            );
+            reportToggle("Lump heating", false);
             return;
         }
 
@@ -1246,26 +1230,18 @@ public class AssistantBot extends Bot {
                 return;
             }
             lumpHeatingInventory = inventory;
-            Utils.feedback(
-                "%s will use %s to keep lumps heated",
-                AssistantBot.class.getSimpleName(),
-                rootItem.getDisplayName()
-            );
+            reportToggle("Lump heating", true, "container: " + rootItem.getDisplayName());
         }
     }
 
     private void toggleLumpCombining() {
         lumpCombining ^= true;
-        Utils.feedback(
-            "%s will %scombine lumps",
-            AssistantBot.class.getSimpleName(),
-            lumpCombining ? "" : "no longer "
-        );
+        reportToggle("Lump combining", lumpCombining);
     }
 
     private void toggleVerbosity() {
         verbose = !verbose;
-        Utils.feedback("Verbose mode is " + onOff(verbose) + "!");
+        reportToggle("Verbose", verbose);
     }
 
     private List<GroundItemCellRenderable> findCorpses(BiPredicate<GroundItemCellRenderable, GroundItemData> predicate) {
@@ -1401,32 +1377,32 @@ public class AssistantBot extends Bot {
         ls("List Spells", "Show the list of available spells for autocasting", ""),
         c("Casting", "Toggle automatic casts of spells (if the player has enough favor). Needs a statuette in the inventory. " +
                 "With a spell abbreviation the spell is chosen and casting is turned on (or kept on). The default spell is Dispel. " +
-                "You can see the list of available spells with the \"" + ls.name() + "\" key", "[<spell>]"),
+                "You can see the list of available spells with the \"" + ls.name() + "\" key", "[<spell>]", "cast"),
         p("Praying", "Toggle automatic praying at the selected altar. The timeout between prayers can be configured separately.", ""),
-        pt("Prayer Timeout", "Change the timeout between prayers. Default is 1500000 (25 minutes)", "<milliseconds>"),
+        pt("Prayer Timeout", "Change the timeout between prayers. Default 25m. " + Bot.DURATION_HINT, "<milliseconds>"),
         pid("Pray By Altar ID", "Turn on automatic praying at the altar with the provided id (changes the altar if praying is already on)", "<id>"),
         pis("Pray On Selected Item", "Turn on automatic praying on the selected inventory item (e.g. prayer beads). Select the item in your inventory first.", ""),
         ps("Prayer Stamina", "Set the minimal stamina (0 to 1) needed for praying. Default is 0.5", "<stamina>"),
         pc("Prayer Count", "Set the number of prayers to be queued. If 0 (default) then as many as the action queue allows", "<count>"),
-        s("Sacrificing", "Toggle automatic sacrificing at the selected altar. The timeout between sacrifices can be configured separately.", ""),
-        st("Sacrifice Timeout", "Change the timeout between sacrifices. Default is 1230000 (20.5 minutes)", "<milliseconds>"),
+        s("Sacrificing", "Toggle automatic sacrificing at the selected altar. The timeout between sacrifices can be configured separately. (\"s\" means stamina in most other bots; \"sac\" also works here)", "", "sac"),
+        st("Sacrifice Timeout", "Change the timeout between sacrifices. Default 20m 30s. " + Bot.DURATION_HINT + " (\"st\" means set target in most other bots; \"sact\" also works here)", "<milliseconds>", "sact"),
         sid("Sacrifice By ID", "Turn on automatic sacrifices at the altar with the provided id (changes the altar if sacrificing is already on)", "<id>"),
         kb("Kindling Burning", "Toggle automatic burning of kindlings in player's inventory. " +
                 AssistantBot.class.getSimpleName() + " will combine the kindlings and burn them using the selected forge. " +
                 "The timeout of burns can be configured separately", ""),
-        kbt("Kindling Timeout", "Change the timeout between kindling burns. Default is 10000", "<milliseconds>"),
+        kbt("Kindling Timeout", "Change the timeout between kindling burns. Default 10s. " + Bot.DURATION_HINT, "<milliseconds>"),
         kbid("Kindling By Forge ID", "Turn on automatic kindling burns at the forge with the provided id (changes the forge if burning is already on)", "<id>"),
-        cwov("Wisdom of Vynora", "Toggle automatic casts of Wisdom of Vynora spell. Turns other spellcasts off", ""),
+        cwov("Wisdom of Vynora", "Toggle automatic casts of Wisdom of Vynora spell. Turns other spellcasts off", "", "wov"),
         cleanup("Trash Cleaning", "Toggle automatic cleaning of the selected trash heap. The timeout between cleanings can be configured separately", ""),
-        cleanupt("Trash Timeout", "Change the timeout between trash cleanings. Default is 5000", "<milliseconds>"),
+        cleanupt("Trash Timeout", "Change the timeout between trash cleanings. Default 5s. " + Bot.DURATION_HINT, "<milliseconds>"),
         cleanupid("Trash By ID", "Turn on automatic cleaning of the trash bin with the provided id (changes the trash bin if cleaning is already on)", "<id>"),
         l("Lockpicking", "Toggle automatic lockpicking. The target chest should be beneath the user's mouse", ""),
-        lt("Lockpick Timeout", "Change the timeout between lockpickings. Default is 610000", "<milliseconds>"),
+        lt("Lockpick Timeout", "Change the timeout between lockpickings. Default 10m 10s. " + Bot.DURATION_HINT, "<milliseconds>"),
         lid("Lockpick By ID", "Turn on automatic lockpicking of the target chest with the provided id (changes the chest if lockpicking is already on)", "<id>"),
         b("Butchering", "Toggle butchering of corpses on the ground", ""),
         bu("Burying", "Toggle burying of corpses on the ground", ""),
         bua("Bury All", "Toggle burying corpses with the \"Bury all\" action (default) vs the normal bury action", ""),
-        bud("Bury Delay", "Set the delay before burying corpses (to allow other bots time to move items). Default is 2500", "<milliseconds>"),
+        bud("Bury Delay", "Set the delay before burying corpses (to allow other bots time to move items). Default 2.5s. " + Bot.DURATION_HINT, "<milliseconds>"),
         bub("Add Corpse Blacklist", "Add keywords (comma separated) to the corpse blacklist. Corpses with names containing them are not buried. " +
                 "\"rift\" is in the blacklist by default", "<keyword>"),
         bubc("Clear Corpse Blacklist", "Clear the corpse blacklist", ""),
@@ -1442,8 +1418,8 @@ public class AssistantBot extends Bot {
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

@@ -1951,7 +1951,7 @@ public class EZBulk implements WurmClientMod, Initable, PreInitable {
             return false;
         }
 
-        if (cleanCmd.equalsIgnoreCase("ezbulk")) {
+        if (net.ildar.wurm.modules.Conventions.sameCommand(cleanCmd, "ezbulk")) {
             String msg = "EZBulk v" + VERSION
                     + " | debug=" + debug
                     + " | selective_wood=" + onOff(selectiveWood)
@@ -1965,7 +1965,7 @@ public class EZBulk implements WurmClientMod, Initable, PreInitable {
             return true;
         }
 
-        if (cleanCmd.equalsIgnoreCase("ezbulk_debug")) {
+        if (net.ildar.wurm.modules.Conventions.sameCommand(cleanCmd, "ezbulk_debug")) {
             debug = !debug;
             String msg = debug ? "Debug mode ENABLED" : "Debug mode DISABLED";
             if (debug) clearAndLog(">>> EZBulk v" + VERSION + " – " + msg);
@@ -1973,14 +1973,14 @@ public class EZBulk implements WurmClientMod, Initable, PreInitable {
             return true;
         }
 
-        if (cleanCmd.equalsIgnoreCase("ezbulk_stop")
-                || cleanCmd.equalsIgnoreCase("ezbulk_cancel")) {
+        if (net.ildar.wurm.modules.Conventions.sameCommand(cleanCmd, "ezbulk_stop")
+                || net.ildar.wurm.modules.Conventions.sameCommand(cleanCmd, "ezbulk_cancel")) {
             abortQueue("player /ezbulk_stop");
             if (hud != null) hud.consoleOutput(">>> EZBulk transfer stopped");
             return true;
         }
 
-        if (cleanCmd.equalsIgnoreCase("ezbulk_reload")) {
+        if (net.ildar.wurm.modules.Conventions.sameCommand(cleanCmd, "ezbulk_reload")) {
             loadProperties();
             String msg = "Reloaded mods/WurmHelper/ezbulk.properties"
                     + " | selective_wood=" + onOff(selectiveWood)

@@ -312,7 +312,7 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
             );
             serverRegistry = null;
             
-            Utils.feedback("Server mode disabled, RMI registry shut down");
+            reportToggle("Server mode", false, "RMI registry shut down");
             return;
         }
         
@@ -339,7 +339,7 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
             throw err;
         }
         
-        Utils.feedback("Server mode active, RMI registry running at %s:%d", registryHost, registryPort);
+        reportToggle("Server mode", true, String.format("RMI registry running at %s:%d", registryHost, registryPort));
     }
     
     void toggleClientMode() throws Exception
@@ -368,7 +368,7 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
             );
             clientRegistry = null;
             
-            Utils.feedback("Client mode disabled");
+            reportToggle("Client mode", false);
             return;
         }
         
@@ -377,7 +377,7 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
         {
             Remote stub = UnicastRemoteObject.exportObject(this, 0);
             clientRegistry.bind(regName, stub);
-            Utils.feedback("Client mode enabled");
+            reportToggle("Client mode", true);
             ((BotServer)clientRegistry.lookup("BotServer")).onClientJoin(getPlayerName());
         }
         catch(Exception err)
@@ -662,7 +662,7 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
                         break;
                     }
                     syncDelay = newDelay;
-                    Utils.consolePrint("Sync delay is now %dms", syncDelay);
+                    reportSetting("Sync delay", syncDelay + " ms");
                 }
                 catch(NumberFormatException err)
                 {
@@ -846,7 +846,7 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
             RegistryAddress address = parseRegistryAddress(args[0]);
             registryPort = address.port;
             registryHost = address.host;
-            Utils.consolePrint("RMI registry address is now %s:%d", registryHost, registryPort);
+            reportSetting("Registry address", registryHost + ":" + registryPort);
         }
         catch(IllegalArgumentException err)
         {
@@ -856,8 +856,8 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
 
     private enum Inputs implements Bot.InputKey
     {
-        s("Server", "Toggle server mode, allowing sending commands to other characters. Needs the bot running", ""),
-        c("Client", "Toggle client mode, allowing remote control of this character. Needs the bot running", ""),
+        s("Server", "Toggle server mode, allowing sending commands to other characters. Needs the bot running. (\"s\" means stamina in most other bots; \"server\" also works)", "", "srv"),
+        c("Client", "Toggle client mode, allowing remote control of this character. Needs the bot running. (\"c\" means clicks in most other bots; \"client\" also works)", "", "cli"),
         
         sl("Server List", "Server mode: list known clients", ""),
         slr("Server Refresh", "Server mode: refresh list of clients", ""),
@@ -868,8 +868,8 @@ public class RMIBot extends Bot implements BotServer, BotClient, Executor
 
         private final KeyInfo keyInfo;
 
-        Inputs(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        Inputs(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

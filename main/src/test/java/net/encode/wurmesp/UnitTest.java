@@ -86,7 +86,7 @@ public class UnitTest {
         assertArrayEquals(AGGRO, u.outlineColor(true), 0f);
 
         hover.set("raging troll");
-        WurmEspMod.invalidate();   // a unit re-reads its hover name every 250-500 ms; invalidate() makes it do so at once
+        u.recheckHoverNow();   // as when its 250-500 ms interval has run out: the live path, no invalidate()
 
         assertTrue("the unit must read the hover name as it is now", u.isConditioned());
         assertArrayEquals(RAGING, u.outlineColor(true), 0f);
@@ -100,7 +100,7 @@ public class UnitTest {
         assertTrue(u.isConditioned());
 
         hover.set("troll");
-        WurmEspMod.invalidate();
+        u.recheckHoverNow();
 
         assertFalse(u.isConditioned());
     }
@@ -192,5 +192,38 @@ public class UnitTest {
         }
         writer.join();
         assertEquals(null, failure.get());
+    }
+
+    @Test
+    public void unitsComeAndGoWhileTheRendererIteratesTheRelevantOnes() throws Exception {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread writer = new Thread(() -> {
+            try {
+                for (int i = 0; i < 20000; i++) {
+                    WurmEspMod.track(unit(i % 500, i % 2 == 0 ? TROLL : GLOVE, new AtomicReference<>(i % 2 == 0 ? "troll" : "glove")));
+                    WurmEspMod.untrack((i * 7) % 500);
+                }
+            } catch (Throwable t) {
+                failure.compareAndSet(null, t);
+            }
+        });
+        writer.start();
+        while (writer.isAlive()) {
+            try {
+                // as RenderPickedItem walks them (renderIfShown needs a live world, so shouldRender stands in)
+                for (Unit u : WurmEspMod.relevantUnits()) {
+                    assertTrue("only units ESP can outline are walked", u.isRelevant());
+                    u.shouldRender();
+                }
+            } catch (Throwable t) {
+                failure.compareAndSet(null, t);
+                break;
+            }
+        }
+        writer.join();
+        assertEquals(null, failure.get());
+        for (Unit u : WurmEspMod.relevantUnits()) {
+            assertTrue(WurmEspMod.trackedUnits().contains(u));
+        }
     }
 }

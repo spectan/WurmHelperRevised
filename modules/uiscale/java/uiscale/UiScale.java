@@ -133,36 +133,6 @@ public final class UiScale {
         fadingWindow = null;
         fadeFactor = 1f;
         hud.beginRender(fraction, mouseAvailable, vx, vy);
-        probeHoverMouse(hud, x, y, vx, vy);
-    }
-
-    private static long probeAt;
-    private static int probes;
-
-    /** Diagnostic for a hover box drawn away from the cursor: a few samples of the mouse as the real window,
-     *  the interface and the renderer's own copy (what places the box) see it. */
-    private static void probeHoverMouse(HeadsUpDisplay hud, int x, int y, int vx, int vy) {
-        long now = System.currentTimeMillis();
-        if (!mouseOk || probes >= 40 || now < probeAt) {
-            return;
-        }
-        probeAt = now + 3000;
-        probes++;
-        try {
-            java.lang.reflect.Field rf = HeadsUpDisplay.class.getDeclaredField("renderer");
-            rf.setAccessible(true);
-            Object renderer = rf.get(hud);
-            java.lang.reflect.Field fx = renderer.getClass().getDeclaredField("xMouse");
-            java.lang.reflect.Field fy = renderer.getClass().getDeclaredField("yMouse");
-            fx.setAccessible(true);
-            fy.setAccessible(true);
-            Patcher.log("hover probe: real " + x + "," + y + "  interface " + vx + "," + vy
-                    + "  renderer " + fx.getInt(renderer) + "," + fy.getInt(renderer)
-                    + "  (window " + realW + "x" + realH + ", interface " + virtW + "x" + virtH + ")");
-        } catch (Throwable t) {
-            probes = 40;
-            Patcher.log("hover probe unavailable: " + t);
-        }
     }
 
     // ---- mouse events (WurmEventHandler) ------------------------------------
@@ -615,14 +585,15 @@ public final class UiScale {
      * or "//" - which the console ignores - when nothing is left.
      */
     public static String consoleFilter(String line) {
-        if (line == null || line.toLowerCase().indexOf("uifade") < 0) {
+        if (line == null || line.toLowerCase().replace("_", "").replace("-", "").indexOf("uifade") < 0) {
             return line;
         }
         try {
             StringBuilder rest = new StringBuilder();
             for (String part : line.split(";")) {
                 String[] words = part.trim().split("\\s+");
-                if (words[0].equalsIgnoreCase("uifade")) {
+                // any spelling WurmHelper accepts: uifade, UiFade, ui_fade, ui-fade
+                if (words[0].replace("_", "").replace("-", "").equalsIgnoreCase("uifade")) {
                     fadeCommand(words.length > 1 ? words[1] : null);
                 } else if (part.trim().length() > 0) {
                     if (rest.length() > 0) {

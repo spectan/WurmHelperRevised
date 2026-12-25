@@ -357,7 +357,7 @@ public class ImproverBot extends Bot {
             // lump tools are named like 'lump, iron' (quoted), which only the display name matcher understands
             if(instrument.getBaseName().contains(tool.name) || Utils.displayNameMatches(instrument, tool.name)) {
                 printShortToolInfo(instrument);
-                Utils.feedback("\"" + instrument.getDisplayName() + "\" will be used as " + tool.name);
+                reportSetting("Tool", "\"" + instrument.getDisplayName() + "\" used as " + tool.name);
                 tool.itemId = instrument.getId();
                 for(Tool anotherTool : tools)
                     if (!anotherTool.equals(tool) && anotherTool.improveIconId == tool.improveIconId)
@@ -382,7 +382,7 @@ public class ImproverBot extends Bot {
         }
         if (ToolSkill.UNKNOWN.abbreviation.equals(input[0])) {
             this.toolSkill = ToolSkill.UNKNOWN;
-            Utils.feedback("The skill will be determined by the material of improved item");
+            reportSetting("Skill", "by the material of the improved item");
             return;
         }
         ToolSkill toolSkill = ToolSkill.getByAbbreviation(input[0]);
@@ -390,13 +390,13 @@ public class ImproverBot extends Bot {
             Utils.consolePrint("Unknown skill abbreviation! Use the \"" + ImproverBot.InputKey.ls.name() + "\" key to list the skills");
         } else {
             this.toolSkill = toolSkill;
-            Utils.feedback("The skill was set to " + toolSkill.name());
+            reportSetting("Skill", toolSkill.name());
         }
     }
 
     private void toggleGroundMode(String input[]) {
         groundMode = !groundMode;
-        Utils.feedback("Ground mode is " + onOff(groundMode));
+        reportToggle("Ground mode", groundMode);
     }
 
     private void addTarget() {
@@ -426,20 +426,20 @@ public class ImproverBot extends Bot {
     }
 
     enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold. Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.8 (80%)",
                 "<threshold>"),
         at("Add Target", "Add the inventory under the mouse cursor. Selected items in this inventory will be improved.", ""),
         ct("Clear Targets", "Remove all target inventories", ""),
         ls("List Skills", "List available improving skills", ""),
-        ss("Set Skill", "Set the skill. Only tools from that skill will be used. You can list available skills using \"" + ls.name() + "\" key. " +
-                "Use \"" + ToolSkill.UNKNOWN.abbreviation + "\" to determine the skill by the material of improved item (default)", "<skill abbreviation>"),
+        ss("Set Skill", "Set the skill (\"ss\" sets the source in other bots; \"skill\" also works here). Only tools from that skill will be used. You can list available skills using \"" + ls.name() + "\" key. " +
+                "Use \"" + ToolSkill.UNKNOWN.abbreviation + "\" to determine the skill by the material of improved item (default)", "<skill abbreviation>", "skill"),
         g("Ground", "Toggle the ground mode. Set the skill first by \"" + ss.name() + "\" key", ""),
-        ci("Change Instrument", "Change previously chosen instrument by tool selected in player's inventory", "");
+        ci("Change Instrument", "Use the tool selected in your inventory instead of the instrument chosen before (like the \"tool\" key of other bots)", "", "tool");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

@@ -14,21 +14,14 @@ import net.encode.wurmesp.WurmEspMod;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 public class RenderUtils {
-    /** The GL buffers built for one outline, kept while the same shape is drawn frame after frame. */
+    /** The GL buffers built for one {@link LineBatch}, kept while the same lines are drawn frame after frame. */
     private static final class CachedLines {
-        final float[] vertexdata;
-        final int[] indexdata;
         final VertexBuffer vertexBuffer;
         final IndexBuffer indexBuffer;
 
         CachedLines(int numvertex, float[] vertexdata, int[] indexdata) {
-            this.vertexdata = vertexdata.clone();
-            this.indexdata = indexdata.clone();
             vertexBuffer = VertexBuffer.create((VertexBuffer.Usage)VertexBuffer.Usage.PICK, (int)numvertex, (boolean)true, (boolean)false, (boolean)false, (boolean)false, (boolean)false, (int)0, (int)0, (boolean)false, (boolean)true);
             FloatBuffer vdata = vertexBuffer.lock();
             vdata.put(vertexdata);
@@ -39,19 +32,12 @@ public class RenderUtils {
             indexBuffer.unlock();
         }
 
-        boolean sameShape(float[] vertexdata, int[] indexdata) {
-            return Arrays.equals(this.vertexdata, vertexdata) && Arrays.equals(this.indexdata, indexdata);
-        }
-
         /** Frees the GL buffers now instead of leaving them to finalize(); render thread only. */
         void delete() {
             vertexBuffer.delete();
             indexBuffer.delete();
         }
     }
-
-    // keyed by the identity of the array a feature keeps for the outline, so the entries go with the arrays
-    private static final Map<float[], CachedLines> cache = Collections.synchronizedMap(new WeakHashMap<float[], CachedLines>());
 
     // the outline state is the same for every primitive; rebuilt only when the game hands us another pick renderer
     private static PickRenderer outlinePicker;
@@ -72,27 +58,6 @@ public class RenderUtils {
             outlinePicker = picker;
         }
         return outlineState;
-    }
-
-    public static void renderPrimitiveLines(int numvertex, float[] vertexdata, int[] indexdata, Queue queue, float[] color) {
-        renderPrimitiveLines(vertexdata, numvertex, vertexdata, indexdata, queue, color);
-    }
-
-    /**
-     * @param key a long-lived array that stands for this outline; the buffers are rebuilt only when the
-     *            vertex or index data differ from the last time it was drawn
-     */
-    public static void renderPrimitiveLines(float[] key, int numvertex, float[] vertexdata, int[] indexdata, Queue queue, float[] color) {
-        CachedLines lines = cache.get(key);
-        if (lines == null || !lines.sameShape(vertexdata, indexdata)) {
-            CachedLines old = lines;
-            lines = new CachedLines(numvertex, vertexdata, indexdata);
-            cache.put(key, lines);
-            if (old != null) {
-                old.delete();
-            }
-        }
-        queueLines(lines, queue, color[0], color[1], color[2], color[3], null);
     }
 
     private static void queueLines(CachedLines lines, Queue queue, float r, float g, float b, float a, Matrix model) {

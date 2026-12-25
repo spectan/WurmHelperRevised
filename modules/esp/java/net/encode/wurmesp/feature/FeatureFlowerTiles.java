@@ -4,17 +4,14 @@ import com.wurmonline.client.game.PlayerPosition;
 import com.wurmonline.mesh.GrassData;
 import com.wurmonline.mesh.Tiles;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import net.encode.wurmesp.WurmEspMod;
 import net.encode.wurmesp.util.RenderUtils;
 
 public class FeatureFlowerTiles
 extends Feature {
-	private static final float[] COLOR = new float[]{0.0f, 1.0f, 0.0f, 0.5f};
+	// colour from esp.properties (colorTileFlower, tileAlpha)
 	private static final int[] INDEXDATA = new int[]{1, 0, 0, 2, 2, 3, 3, 1};
 
 	// how many of the searched names each tile data byte's flower name contains (-1 = not looked up yet),
@@ -45,8 +42,6 @@ extends Feature {
 
 	@Override
 	public void refresh() {
-		// built off to the side and swapped in whole
-		List<float[]> built = new ArrayList<>();
 		RenderUtils.LineBatchBuilder builder = new RenderUtils.LineBatchBuilder();
         WurmEspMod._terrainBuffer = this.world.getNearTerrainBuffer();
         PlayerPosition pos = this.world.getPlayer().getPos();
@@ -80,13 +75,11 @@ extends Feature {
                         float z2 = WurmEspMod._terrainBuffer.getHeight((int)tileX, (int)tileY + 1);
                         float z3 = WurmEspMod._terrainBuffer.getHeight((int)tileX + 1, (int)tileY + 1);
                         float[] t = new float[]{x0, z0, y0, x1, z1, y0, x0, z2, y1, x1, z3, y1};
-                        built.add(t);
                         builder.add(t, INDEXDATA);
                 	}
                 }
             }
         }
-        WurmEspMod._flowerTerrain = new CopyOnWriteArrayList<>(built);
         RenderUtils.LineBatch next = RenderUtils.keepIfSame(this.batch, builder.build());
         RenderUtils.release(this.batch, next);
         this.batch = next;
@@ -97,6 +90,14 @@ extends Feature {
 		if (this.batch == null) {
             return;
         }
-        this.batch.render(this.queuePick, COLOR, null);
+        this.batch.render(this.queuePick, WurmEspMod.withAlpha(WurmEspMod.colorTileFlower, WurmEspMod.tileAlpha), null);
+	}
+
+	@Override
+	protected void deleteBuffers() {
+		if (this.batch != null) {
+			this.batch.delete();
+			this.batch = null;
+		}
 	}
 }

@@ -44,6 +44,10 @@ public final class ModuleManager {
         final String className;
         // file names (without .properties) the mod used when installed on its own
         final List<String> standaloneNames;
+        // console commands with their arguments, shown by "modules" and "info"
+        List<String> commands = new ArrayList<>();
+        // the module's settings as read from mods/WurmHelper/<id>.properties (empty until configure)
+        Properties settings = new Properties();
         Object instance;
         State state;
         String problem;
@@ -63,41 +67,66 @@ public final class ModuleManager {
         public String getProblem() {
             return problem;
         }
+
+        public List<String> getCommands() {
+            return commands;
+        }
+
+        Module withCommands(String... commands) {
+            this.commands = Arrays.asList(commands);
+            return this;
+        }
     }
 
     // UI Scale comes first, then SkloGraphics: their inits rewrite game classes and skip any class that is
     // already loaded, so they must run before the other mods (and WurmHelper) make the game load them
     private final List<Module> modules = Arrays.asList(
-            new Module("uiscale", "UI Scale", "Scales the whole interface for high-resolution screens (console: uifade)",
-                    "uiscale.UiScaleMod", "uiscale"),
+            new Module("uiscale", "UI Scale", "Scales the whole interface for high-resolution screens",
+                    "uiscale.UiScaleMod", "uiscale")
+                    .withCommands("uifade [on|off|status] - fade chat and idle windows (no argument toggles)"),
             new Module("sklographics", "SkloGraphics", "Graphics overhaul: shadows, water, sky, trees and post-processing (settings: quality preset)",
                     "com.sklotopolis.mod.client.graphics.SkloGraphics", "skloGraphics"),
             new Module("archeogroup", "Archeology Grouping", "Groups archaeology fragments in the inventory",
                     "net.bdew.wurm.archeogroup.ArcheoGroupMod", "archeogroup"),
             new Module("compass", "Improved Compass", "Improved compass on the HUD",
                     "net.bdew.wurm.compass.CompassMod", "compass"),
-            new Module("esp", "ESP", "Highlights players, creatures, items and tiles (console: esp)",
-                    "net.encode.wurmesp.WurmEspMod", "wurmesp", "WurmEsp", "esp"),
+            new Module("esp", "ESP", "Highlights players, creatures, items and tiles",
+                    "net.encode.wurmesp.WurmEspMod", "wurmesp", "WurmEsp", "esp")
+                    .withCommands("esp {players|mobs|animals|specials|items|uniques|conditioned|xray|tilescloseby|tilesnotrideable|tilesflower|deedsize} - switch one on/off",
+                            "esp search {h|m|hm} <name> | esp search off - outline what matches the name",
+                            "esp planner ... - tile planner (\"esp planner\" lists its forms)",
+                            "esp reload - re-read esp.properties"),
             new Module("ezbulk", "EZBulk", "Fast bulk container transfers without the quantity dialog (CTRL/SHIFT while dragging)",
-                    "net.roselyndsshadow.ezbulk.EZBulk", "ezbulk"),
+                    "net.roselyndsshadow.ezbulk.EZBulk", "ezbulk")
+                    .withCommands("ezbulk - show the settings", "ezbulk_reload - re-read ezbulk.properties",
+                            "ezbulk_debug - log file on/off", "ezbulk_stop - stop a transfer (also ezbulk_cancel)"),
             new Module("fishbuddy", "Fish Buddy", "Fishing helper window",
                     "net.bdew.wurm.fishbuddy.FishBuddy", "fishbuddy"),
-            new Module("freecam", "Freecam", "Free camera (console: togglefreecam)",
-                    "freecammod.FreecamMod", "freecam", "freecammod", "FreecamMod"),
+            new Module("freecam", "Freecam", "Free camera",
+                    "freecammod.FreecamMod", "freecam", "freecammod", "FreecamMod")
+                    .withCommands("togglefreecam - free camera on/off",
+                            "lockcam {x|y|z|rotx|roty|all} - while the free camera is on (also unlockcam, setcam, dumpcam, qscam, qlcam)"),
             new Module("improvedimprove", "Improved Improve", "Improve actions use the right tool from the toolbelt",
                     "org.gotti.wurmonline.clientmods.improvedImprove.ImprovedImprove", "improvedimprove", "ImprovedImprove"),
             new Module("livemap", "Live HUD Map", "Live map window on the HUD",
-                    "org.gotti.wurmonline.clientmods.livehudmap.LiveHudMapMod", "livemap", "livehudmap"),
+                    "org.gotti.wurmonline.clientmods.livehudmap.LiveHudMapMod", "livemap", "livehudmap")
+                    .withCommands("toggle livemap - open/close the map window",
+                            "livemap zoom {in|out} - zoom the map",
+                            "livemap view {flat|3d|topo} - style of the surface map"),
             new Module("skilltrack", "Skill Gain Tracker", "Skill gain tracker window",
-                    "net.bdew.wurm.skilltrack.SkillTrackMod", "skilltrack"),
-            new Module("timelock", "Time Lock", "Locks the time of day shown by the client (console: timelock)",
-                    "net.bdew.wurm.timelock.TimeLockMod", "timelock"),
+                    "net.bdew.wurm.skilltrack.SkillTrackMod", "skilltrack")
+                    .withCommands("toggle_gain_tracker - open/close the tracker window"),
+            new Module("timelock", "Time Lock", "Locks the time of day shown by the client",
+                    "net.bdew.wurm.timelock.TimeLockMod", "timelock")
+                    .withCommands("timelock {HH[:MM]|off} - lock the shown time of day, or unlock it"),
             new Module("toolbelt", "Max Toolbelt", "Unlocks all toolbelt slots",
                     "net.bdew.wurm.toolbelt.ToolbeltMod", "toolbelt"),
             new Module("tooltips", "Better Tooltips", "Extra information in tooltips",
                     "net.bdew.wurm.tooltip.TooltipMod", "tooltips"),
-            new Module("rendertweaks", "Render Tweaks", "Hide grass and trees, change the weather (console: toggleGrass, toggleTrees, weather)",
+            new Module("rendertweaks", "Render Tweaks", "Hide grass and trees, change the weather",
                     "org.tmarchuk.wurmunlimited.client.rendertweaks.ClientRenderTweaksMod", "rendertweaks", "ClientRenderTweaks")
+                    .withCommands("toggleGrass - hide/show grass", "toggleTrees - hide/show trees",
+                            "weather - open the weather controls")
     );
 
     public List<Module> getModules() {
@@ -127,8 +156,11 @@ public final class ModuleManager {
             }
             try {
                 module.instance = Class.forName(module.className).getDeclaredConstructor().newInstance();
+                Properties settings = loadModuleConfig(module);
+                // a copy for WurmHelper's own use (the SkloGraphics prompt options) before the module sees it
+                module.settings = (Properties) settings.clone();
                 if (module.instance instanceof Configurable)
-                    ((Configurable) module.instance).configure(withOverrides(module, loadModuleConfig(module)));
+                    ((Configurable) module.instance).configure(withOverrides(module, settings));
                 module.state = State.LOADED;
             } catch (Throwable t) {
                 fail(module, "configure", t);
@@ -149,7 +181,7 @@ public final class ModuleManager {
         for (Module module : modules) {
             if (module.id.equals("sklographics") && module.state == State.LOADED) {
                 try {
-                    SkloKeys.install();
+                    SkloKeys.install(module.settings);
                 } catch (Throwable t) {
                     logger.log(Level.WARNING, "[WurmHelper] SkloGraphics prompts keep E and R", t);
                 }
@@ -326,7 +358,58 @@ public final class ModuleManager {
                 default: state = module.state.name().toLowerCase().replace('_', ' ') + " - " + module.problem;
             }
             lines.add(String.format("  %s (%s) [%s] - %s", module.name, module.id, state, module.description));
+            for (String command : module.commands)
+                lines.add("      " + command);
         }
+        lines.add("Commands ignore case, '-', '_' and spaces: toggle_gain_tracker, toggleGainTracker and toggle gain tracker are the same.");
         return lines;
+    }
+
+    /** One line per module command, for the list the "info" command prints. */
+    public List<String> commandLines() {
+        List<String> lines = new ArrayList<>();
+        for (Module module : modules)
+            for (String command : module.commands)
+                lines.add("  " + command + "  [" + module.id + (module.state == State.LOADED ? "" : ", not on") + "]");
+        return lines;
+    }
+
+    /**
+     * The commands of the module that has {@code typed} as its id or as one of its commands (any spelling),
+     * or null. "info esp", "info livemap" and "info toggle_gain_tracker" use it.
+     */
+    public List<String> commandHelp(String typed) {
+        return commandHelp(modules, typed);
+    }
+
+    static List<String> commandHelp(List<Module> modules, String typed) {
+        for (Module module : modules) {
+            if (module.commands.isEmpty())
+                continue;
+            if (Conventions.sameCommand(typed, module.id))
+                return module.commands;
+            for (String command : module.commands)
+                if (Conventions.sameCommand(typed, commandName(command)))
+                    return module.commands;
+        }
+        return null;
+    }
+
+    /** The command word(s) at the start of a command line, before its arguments and its " - " description. */
+    static String commandName(String commandLine) {
+        String s = commandLine;
+        int dash = s.indexOf(" - ");
+        if (dash >= 0)
+            s = s.substring(0, dash);
+        StringBuilder name = new StringBuilder();
+        for (String word : Conventions.words(s)) {
+            char c = word.charAt(0);
+            if (c == '{' || c == '[' || c == '<' || c == '(' || c == '|' || word.equals("..."))
+                break;
+            if (name.length() > 0)
+                name.append(' ');
+            name.append(word);
+        }
+        return name.toString();
     }
 }

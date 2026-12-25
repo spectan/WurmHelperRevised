@@ -1,0 +1,4 @@
+- Under ground item getter bot, "a' is to add an item to get but it shows as area mode in the tooltip.
+- Under item mover bot, a is to add an item but it shows as area mode in the tooltip.
+- Similar issues in other bots where the description and abbreviation isn't what it actually does.
+- We need to add support for (glowing) item names in metal items across the board.

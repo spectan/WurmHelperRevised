@@ -82,7 +82,7 @@ public class ForagerBot extends Bot {
         registerInputHandler(ForagerBot.InputKey.dfc, input -> clearFilter());
         registerInputHandler(ForagerBot.InputKey.v, input -> toggleVerboseMode());
         registerInputHandler(ForagerBot.InputKey.scn, this::setContainerName);
-        registerInputHandler(ForagerBot.InputKey.c, this::setMaxActions);
+        registerClicksHandler(ForagerBot.InputKey.c, () -> maxActions, value -> maxActions = value);
         staminaThreshold = 0.9f;
         timeout = 300;
         maxActions = Utils.getMaxActionNumber();
@@ -90,7 +90,6 @@ public class ForagerBot extends Bot {
 
     @Override
     void describeSettings(List<String> lines) {
-        lines.add("Clicks: " + maxActions);
         lines.add("Foraging: " + onOff(foraging) + " (type: " + forageType.name() + ")");
         lines.add("Botanizing: " + onOff(botanizing) + " (type: " + botanizeType.name() + ")");
         lines.add("Grass gathering: " + onOff(grassGathering));
@@ -323,7 +322,7 @@ public class ForagerBot extends Bot {
             return;
         }
         this.forageType = forageType;
-        Utils.feedback("Foraging type was set to " + forageType.name());
+        reportSetting("Foraging type", forageType.name());
     }
 
     private void showBotanizingTypes() {
@@ -342,16 +341,9 @@ public class ForagerBot extends Bot {
             return;
         }
         this.botanizeType = botanizeType;
-        Utils.feedback("Botanizing type was set to " + botanizeType.name());
+        reportSetting("Botanizing type", botanizeType.name());
     }
 
-    private void setMaxActions(String [] input) {
-        Integer value = parseIntArg(input, ForagerBot.InputKey.c, 1, 100);
-        if (value == null)
-            return;
-        maxActions = value;
-        Utils.consolePrint("Maximum actions was set " + maxActions);
-    }
 
     private void setContainerName(String []input) {
         String name = joinArgs(input);
@@ -360,24 +352,21 @@ public class ForagerBot extends Bot {
             return;
         }
         containerName = name;
-        Utils.feedback("Container name was set to \"" + containerName + "\"");
+        reportSetting("Container name", containerName);
     }
 
     private void toggleVerboseMode() {
         verbose = !verbose;
-        Utils.feedback("Verbose mode is " + onOff(verbose));
+        reportToggle("Verbose", verbose);
     }
 
     private void toggleDropping() {
         dropping = !dropping;
-        Utils.feedback("Dropping is " + onOff(dropping));
+        reportToggle("Dropping", dropping);
     }
     private void toggleDroppingWhenFull() {
         dropWhenFull = !dropWhenFull;
-        if (dropWhenFull)
-            Utils.feedback("Drop when inventory full.");
-        else
-            Utils.feedback("Drop when action done.");
+        reportToggle("Drop when full", dropWhenFull, dropWhenFull ? "drop when the inventory is full" : "drop after every action");
     }
 
     private void addItemToFilter(String[] input) {
@@ -392,17 +381,17 @@ public class ForagerBot extends Bot {
 
     private void clearFilter() {
         filterItemNames.clear();
-        Utils.feedback("Cleared drop filter.");
+        reportSetting("Drop filter", "none");
     }
 
     private void toggleBotanizing() {
         botanizing = !botanizing;
-        Utils.feedback("Botanizing is " + onOff(botanizing));
+        reportToggle("Botanizing", botanizing);
     }
 
     private void toggleForaging() {
         foraging = !foraging;
-        Utils.feedback("Foraging is " + onOff(foraging));
+        reportToggle("Foraging", foraging);
     }
 
     private void toggleGrassGathering() {
@@ -416,9 +405,9 @@ public class ForagerBot extends Bot {
             }
             sickleId = sickle.getId();
             Utils.consolePrint(this.getClass().getSimpleName() + " will use " + sickle.getDisplayName() + " with QL:" + sickle.getQuality() + " DMG:" + sickle.getDamage());
-            Utils.feedback("Grass gathering is on");
+            reportToggle("Grass gathering", true);
         } else
-            Utils.feedback("Grass gathering is off");
+            reportToggle("Grass gathering", false);
     }
 
     private void actionFinished() {
@@ -474,7 +463,7 @@ public class ForagerBot extends Bot {
     }
 
     enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold. Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.9 (90%)",
                 "<threshold>"),
         g("Grass", "Toggle the grass gathering", ""),
         f("Forage", "Toggle the foraging", ""),
@@ -485,17 +474,17 @@ public class ForagerBot extends Bot {
         bt("Botanize Type", "Set the botanizing type. Use the \"btl\" key to see the available types", "<type>"),
         d("Drop", "Toggle the dropping of collected items to the ground", ""),
         dwf("Drop When Full", "Change drop mode between drop when full inventory or drop after every action", ""),
-        dfa("Add Item", "Add item name(s) to the drop filter, separated by commas. Items whose name contains a filter name won't be dropped", "<item name>[, <item name>...]"),
-        dfc("Clear Items", "Clear the drop filter", ""),
+        dfa("Add Item", "Add item name(s) to the drop filter, separated by commas. Items whose name contains a filter name won't be dropped", "<item name>[, <item name>...]", "a"),
+        dfc("Clear Items", "Clear the drop filter", "", "clear"),
         v("Verbose", "Toggle the verbose mode. " +
                 "Additional information will be shown in console during the work of the bot in verbose mode", ""),
         scn("Container Name", "Set the name of the containers to put the foraged items in (may contain spaces)", "<container name>"),
-        c("Clicks", "Set the number of actions bot will do each time", "<clicks>");
+        c("Clicks", Bot.CLICKS_DESCRIPTION + " Default: your action queue size", "<clicks>");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

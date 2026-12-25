@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class SlopeAwareMovementTest {
@@ -190,6 +191,24 @@ public class SlopeAwareMovementTest {
         assertEquals(1, actionQueueControls.cancelCalls);
     }
 
+    @Test
+    public void stepsForNeverJumpsFurtherThanMaxStepLength() {
+        float[] distances = {0.1f, 0.8f, 0.81f, 3.9f, 4f, 4.1f, 7.99f, 16f, 40.3f, 100f};
+        for (float distance : distances) {
+            int steps = SlopeAwareMovement.stepsFor(distance, 1);
+            assertTrue("distance " + distance, distance / steps <= SlopeAwareMovement.MAX_STEP_LENGTH + 1e-4f);
+        }
+    }
+
+    @Test
+    public void stepsForNeverGoesBelowMinimumSteps() {
+        assertEquals(5, SlopeAwareMovement.stepsFor(0f, 5));
+        assertEquals(5, SlopeAwareMovement.stepsFor(1f, 5));
+        assertEquals(5, SlopeAwareMovement.stepsFor(4f, 5));
+        assertEquals(7, SlopeAwareMovement.stepsFor(5.5f, 5));
+        assertEquals(20, SlopeAwareMovement.stepsFor(16f, 5));
+    }
+
     private static class FakeClimbControls implements SlopeAwareMovement.ClimbControls {
         private boolean climbing;
         private int toggles;
@@ -217,5 +236,37 @@ public class SlopeAwareMovementTest {
         public void cancelQueuedActions() {
             cancelCalls++;
         }
+    }
+
+    @Test
+    public void nearestSafeSpotIsTheCentreOfTheClosestFlatTile() {
+        // flat everywhere except a steep wall around x = 40
+        SlopeAwareMovement.HeightProvider heights = (x, y) -> x >= 40f ? 100f : 0f;
+
+        float[] spot = SlopeAwareMovement.nearestSafeSpot(30f, 30f, heights);
+
+        assertEquals(30f, spot[0], 2.01f);
+        assertEquals(30f, spot[1], 2.01f);
+    }
+
+    @Test
+    public void nearestSafeSpotSkipsSteepTiles() {
+        // everything within the search area is a steep ramp
+        SlopeAwareMovement.HeightProvider heights = (x, y) -> x * 10f;
+
+        assertNull(SlopeAwareMovement.nearestSafeSpot(30f, 30f, heights));
+    }
+
+    @Test
+    public void retargetRecoveryMovesTheRetreatSpotButKeepsTheWorkSpot() {
+        SlopeAwareMovement movement = new SlopeAwareMovement();
+        movement.markRecovery(10f, 20f, 15f, 25f);
+
+        movement.retargetRecovery(50f, 60f);
+
+        assertEquals(50f, movement.getRecoveryX(), 0f);
+        assertEquals(60f, movement.getRecoveryY(), 0f);
+        assertEquals(15f, movement.getWorkX(), 0f);
+        assertEquals(25f, movement.getWorkY(), 0f);
     }
 }

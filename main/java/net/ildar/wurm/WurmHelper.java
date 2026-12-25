@@ -14,6 +14,7 @@ import net.ildar.wurm.bot.Bot;
 import net.ildar.wurm.bot.BulkItemGetterBot;
 import net.ildar.wurm.command.CommandRegistry;
 import net.ildar.wurm.command.ConsoleCommandHandler;
+import net.ildar.wurm.modules.Conventions;
 import net.ildar.wurm.modules.ModuleManager;
 import net.ildar.wurm.command.DevInfoCommandHandler;
 import net.ildar.wurm.command.MovementCommandHandler;
@@ -129,6 +130,12 @@ public class WurmHelper implements WurmClientMod, Initable, Configurable, PreIni
     @SuppressWarnings("unused")
     public boolean handleInput(final String cmd, final String[] data) {
         ConsoleCommandHandler registryHandler = commandRegistry.get(cmd);
+        if (registryHandler == null) {
+            // the same command written another way: hide_mount, Hide-Mount (see modules.Conventions)
+            String canonical = Conventions.resolve(cmd, commandRegistry.getCommandNames());
+            if (canonical != null)
+                registryHandler = commandRegistry.get(canonical);
+        }
         if (registryHandler == null)
             return false;
         try {
@@ -174,6 +181,12 @@ public class WurmHelper implements WurmClientMod, Initable, Configurable, PreIni
         Class<? extends Bot> botClass = BotController.getInstance().getBotClass(input[0]);
         if (botClass != null) {
             BotController.getInstance().printBotDescription(botClass);
+            return;
+        }
+        List<String> moduleCommands = modules.commandHelp(input[0]);
+        if (moduleCommands != null) {
+            for (String line : moduleCommands)
+                Utils.consolePrint("Usage: " + line);
         } else {
             Utils.consolePrint("Unknown console command or bot abbreviation");
         }
@@ -185,6 +198,8 @@ public class WurmHelper implements WurmClientMod, Initable, Configurable, PreIni
         Collections.sort(names);
         for (String name : names)
             Utils.consolePrint("  " + name + " - " + commandRegistry.get(name).getDescription());
+        Utils.consolePrint("Commands of the merged mods (\"modules\" shows which are on):");
+        modules.commandLines().forEach(Utils::consolePrint);
         Utils.consolePrint("Type \"info <command>\" for its usage, \"info bots\" for the list of bots");
     }
 
@@ -240,18 +255,22 @@ public class WurmHelper implements WurmClientMod, Initable, Configurable, PreIni
         prefillConsoleInput = properties.getProperty("PrefillConsoleInput", "true").equalsIgnoreCase("true");
 
         String consoleMsgColor = properties.getProperty("ConsoleMsgColor", "0.5,1.0,1.0");
-        try {
-            String[] bits = consoleMsgColor.split(",");
-            float r = Float.parseFloat(bits[0]);
-            float g = Float.parseFloat(bits[1]);
-            float b = Float.parseFloat(bits[2]);
-            consoleColor = new Color3f(r, g, b);
-        } catch(Exception err) {
+        // 0-1 decimals as before, or 0-255 integers ("128,255,255")
+        float[] rgb = Conventions.parseColor(consoleMsgColor, true);
+        if (rgb != null) {
+            consoleColor = new Color3f(rgb[0], rgb[1], rgb[2]);
+        } else {
             Utils.consolePrint(
                 "%s: failed to parse ConsoleMsgColor property, using default",
                 WurmHelper.class.getSimpleName()
             );
         }
+        // colour of the on-screen alerts (a bot stopped, items will be destroyed...), r,g,b between 0 and 1
+        float[] alertColor = Utils.parseRgb(properties.getProperty("AlertColor", "1.0,0.4,0.4"));
+        if (alertColor != null)
+            Utils.alertColor = alertColor;
+        else
+            Utils.consolePrint("%s: failed to parse AlertColor property, using default", WurmHelper.class.getSimpleName());
         modules.configure(properties);
     }
 

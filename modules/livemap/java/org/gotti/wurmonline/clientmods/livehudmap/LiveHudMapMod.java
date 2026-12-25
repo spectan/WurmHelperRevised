@@ -32,6 +32,7 @@ public class LiveHudMapMod implements WurmClientMod, Initable, PreInitable, Conf
 	
 	private boolean hiResMap = false;
 	private boolean showHiddenOre = false;
+	private int mapSize = LiveMapWindow.DEFAULT_SIZE;
 	
 	private Object liveMap;
 	
@@ -45,6 +46,15 @@ public class LiveHudMapMod implements WurmClientMod, Initable, PreInitable, Conf
 
 		RenderType.highRes = hiResMap;
 		MapRendererCave.showHiddenOre = showHiddenOre;
+
+		mapSize = LiveHudMapCommands.parseMapSize(properties.getProperty("mapSize"));
+		java.awt.Color marker = LiveHudMapCommands.parseMarkerColor(properties.getProperty("markerColor"));
+		if (marker != null) {
+			RenderType.markerColor = marker;
+		} else if (properties.getProperty("markerColor") != null) {
+			logger.log(Level.WARNING, "markerColor=" + properties.getProperty("markerColor") + " is not R,G,B; the marker stays red");
+		}
+		logger.log(Level.INFO, "mapSize: " + mapSize + ", markerColor: " + RenderType.markerColor);
 	}
 
 	@Override
@@ -81,7 +91,7 @@ public class LiveHudMapMod implements WurmClientMod, Initable, PreInitable, Conf
 		try {
 			World world = ReflectionUtil.getPrivateField(hud, ReflectionUtil.getField(hud.getClass(), "world"));
 
-			LiveMapWindow liveMapWindow = new LiveMapWindow(world);
+			LiveMapWindow liveMapWindow = new LiveMapWindow(world, mapSize);
 			liveMap = liveMapWindow;
 
 			MainMenu mainMenu = ReflectionUtil.getPrivateField(hud, ReflectionUtil.getField(hud.getClass(), "mainMenu"));
@@ -101,11 +111,36 @@ public class LiveHudMapMod implements WurmClientMod, Initable, PreInitable, Conf
 	
 	@Override
 	public boolean handleInput(String string, Boolean silent) {
-		if (string != null && string.startsWith("toggle livemap") && liveMap instanceof LiveMapWindow) {
-			((LiveMapWindow)liveMap).toggle();
-			return true;
+		if (!(liveMap instanceof LiveMapWindow)) {
+			return false;
 		}
-		return false;
+		LiveMapWindow window = (LiveMapWindow) liveMap;
+		LiveHudMapCommands.Command command = LiveHudMapCommands.parse(string);
+		if (command == null) {
+			return false;
+		}
+		switch (command.action) {
+		case TOGGLE:
+			window.toggle();
+			break;
+		case ZOOM_IN:
+			window.zoom(true);
+			window.printToConsole("Live map: zoomed in");
+			break;
+		case ZOOM_OUT:
+			window.zoom(false);
+			window.printToConsole("Live map: zoomed out");
+			break;
+		case VIEW:
+			window.setSurfaceView(command.view);
+			window.printToConsole("Live map: " + LiveHudMapCommands.viewName(command.view) + " view");
+			break;
+		default:
+			for (String line : LiveHudMapCommands.USAGE) {
+				window.printToConsole(line);
+			}
+		}
+		return true;
 	}
 
 }

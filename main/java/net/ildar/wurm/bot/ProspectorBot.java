@@ -19,7 +19,7 @@ public class ProspectorBot extends Bot {
 
     public ProspectorBot() {
         registerStaminaThresholdHandler(ProspectorBot.InputKey.s);
-        registerInputHandler(ProspectorBot.InputKey.c, this::setClicksNumber);
+        registerClicksHandler(ProspectorBot.InputKey.c, () -> clicks, value -> clicks = value);
         registerInputHandler(ProspectorBot.InputKey.tool, input -> selectTool());
         staminaThreshold = 0.9f;
         clicks = 3;
@@ -27,9 +27,7 @@ public class ProspectorBot extends Bot {
 
     @Override
     void describeSettings(List<String> lines) {
-        lines.add("Clicks: " + clicks);
-        InventoryMetaItem tool = toolItem;
-        lines.add("Tool: " + (tool != null ? tool.getDisplayName() : "any pickaxe in the inventory"));
+        lines.add(toolLine(toolItem, "any pickaxe in the inventory"));
     }
 
     @Override
@@ -72,28 +70,20 @@ public class ProspectorBot extends Bot {
         InventoryMetaItem tool = Utils.selectInventoryTool(VALID_TOOLS);
         if (tool != null) {
             toolItem = tool;
-            Utils.feedback(this.getClass().getSimpleName() + " will use " + tool.getDisplayName() + " with QL:" + tool.getQuality() + " DMG:" + tool.getDamage());
+            reportSetting("Tool", tool.getDisplayName() + " (QL:" + tool.getQuality() + " DMG:" + tool.getDamage() + ")");
         }
     }
 
-    private void setClicksNumber(String []input) {
-        Integer value = parseIntArg(input, ProspectorBot.InputKey.c, 1, 10);
-        if (value == null)
-            return;
-        clicks = value;
-        Utils.consolePrint(getClass().getSimpleName() + " will do " + clicks + " clicks each time");
-    }
-
     private enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold (0 to 1, or a percentage). Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.9 (90%)",
                 "<threshold>"),
-        c("Clicks", "Change the amount of clicks (1 to 10) the bot will do each time", "<clicks>"),
+        c("Clicks", Bot.CLICKS_DESCRIPTION + " Default 3", "<clicks>"),
         tool("Tool", "Set the prospecting tool from the selected inventory item", "");
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

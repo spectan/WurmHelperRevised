@@ -19,8 +19,8 @@ public class MapRendererIsometric extends AbstractSurfaceRenderer {
         if (xo < 0)
             xo = 0;
 
-        final BufferedImage bi2 = reuseImage(lWidth, lHeight);
-        final int[] data = pixels(bi2);
+        final BufferedImage bi2 = mapImage.reuse(lWidth, lHeight);
+        final int[] data = MapImage.pixels(bi2);
         // not every pixel is drawn: the rest stay black, as in a new image
         Arrays.fill(data, 0);
                 
@@ -74,15 +74,15 @@ public class MapRendererIsometric extends AbstractSurfaceRenderer {
                 }
 
 				if (px == x + xo && py == y + yo) {
-					r = 1.0f;
-					g = 0;
-					b = 0;
+					r = RenderType.markerColor.getRed() / 255.0f;
+					g = RenderType.markerColor.getGreen() / 255.0f;
+					b = RenderType.markerColor.getBlue() / 255.0f;
 				}
                 
                 final int altTarget = y - (int) (getSurfaceHeight(x + xo, y + yo) * MAP_HEIGHT / 4  / (Short.MAX_VALUE / 2.5f));
                 while (alt > altTarget && alt >= 0) {
                 	if (alt < lHeight) {
-	                    data[x + alt * lWidth] = rgb((int) (r * 255), (int) (g * 255), (int) (b * 255));
+	                    data[x + alt * lWidth] = MapImage.rgb((int) (r * 255), (int) (g * 255), (int) (b * 255));
                 	}
                     alt--;
                 }

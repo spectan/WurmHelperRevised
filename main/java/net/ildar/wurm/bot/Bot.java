@@ -5,9 +5,26 @@ import net.ildar.wurm.*;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 
 public abstract class Bot extends Thread {
+    /**
+     * Shared description of the stamina key. Bots append their default, e.g. {@code STAMINA_DESCRIPTION + " Default 0.95 (95%)"}
+     */
+    static final String STAMINA_DESCRIPTION = "Set the stamina threshold: the bot only works while stamina + damage is above it. " +
+            "Give 0 to 2 (e.g. 0.9) or a percentage from 3 to 100 (e.g. 90).";
+    /**
+     * Shared description of the clicks key. Bots append their default
+     */
+    static final String CLICKS_DESCRIPTION = "Set how many actions the bot queues each time (1 to 100; the game ignores more than your action queue holds).";
+    /**
+     * Shared hint for keys that take a duration
+     */
+    static final String DURATION_HINT = "A plain number is milliseconds; 30s, 25m or 1h also work.";
+    static final int MIN_TIMEOUT = 100;
+    static final int MAX_CLICKS = 100;
     /**
      * A timeout an each bot implementation should use between iterations
      */
@@ -28,6 +45,9 @@ public abstract class Bot extends Thread {
      */
     volatile float staminaThreshold;
     private boolean usesStaminaThreshold = false;
+    private InputKey staminaKey;
+    private IntSupplier clicksGetter;
+    private InputKey clicksKey;
     /**
      * Set when the user (not the bot itself) asked the bot to stop, to tell a requested stop from an unexpected one
      */
@@ -189,9 +209,11 @@ public abstract class Bot extends Thread {
         String state = !isAlive() ? "OFF (settings will apply when it is turned on)" : (paused ? "ON, paused" : "ON");
         Utils.consolePrint("=== " + getClass().getSimpleName() + " - " + state + " ===");
         List<String> lines = new ArrayList<>();
-        lines.add("Timeout: " + timeout + " ms");
+        lines.add("Timeout: " + Utils.formatDuration(timeout));
         if (usesStaminaThreshold)
-            lines.add("Stamina threshold: " + staminaThreshold);
+            lines.add("Stamina threshold: " + formatStamina(staminaThreshold));
+        if (clicksGetter != null)
+            lines.add("Clicks: " + clicksGetter.getAsInt());
         describeSettings(lines);
         for (String line : lines)
             Utils.consolePrint("  " + line);
@@ -199,6 +221,68 @@ public abstract class Bot extends Thread {
 
     static String onOff(boolean value) {
         return value ? "on" : "off";
+    }
+
+    /**
+     * The one style for on/off feedback: "Label: on" / "Label: off (detail)", the same as the status lines
+     */
+    static String toggleText(String label, boolean value, String detail) {
+        return label + ": " + onOff(value) + (detail != null && !detail.isEmpty() ? " (" + detail + ")" : "");
+    }
+
+    /**
+     * Report a toggle as "Label: on/off", matching the "status" lines
+     */
+    static void reportToggle(String label, boolean value) {
+        Utils.feedback(toggleText(label, value, null));
+    }
+
+    /**
+     * Report a toggle as "Label: on/off (detail)", matching the "status" lines
+     */
+    static void reportToggle(String label, boolean value, String detail) {
+        Utils.feedback(toggleText(label, value, detail));
+    }
+
+    /**
+     * Report a changed setting as "Label: value", matching the "status" lines
+     */
+    static void reportSetting(String label, Object value) {
+        Utils.feedback(label + ": " + value);
+    }
+
+    /**
+     * The status line for a bot's tool: "Tool: name" or "Tool: auto (pickaxe, looked up on start)"
+     */
+    static String toolLine(com.wurmonline.client.game.inventory.InventoryMetaItem tool, String autoTool) {
+        return "Tool: " + (tool != null ? tool.getDisplayName() : "auto (" + autoTool + ", looked up on start)");
+    }
+
+    /**
+     * Show a stamina threshold as a percentage, e.g. 0.96 as "96%"
+     */
+    static String formatStamina(float threshold) {
+        return Math.round(threshold * 100) + "%";
+    }
+
+    /**
+     * Parse a stamina threshold: 0 to 2 (stamina + damage), or a percentage from 3 to 100
+     * @return the threshold, or null when the text is not a valid threshold
+     */
+    static Float parseStaminaThreshold(String text) {
+        float threshold;
+        try {
+            threshold = Float.parseFloat(text.trim());
+        } catch (NumberFormatException | NullPointerException e) {
+            return null;
+        }
+        // the threshold is compared with stamina + damage, so values up to 2 are meaningful.
+        // Larger values are taken as percentages: "90" means 0.9
+        if (threshold > 2 && threshold <= 100)
+            threshold /= 100;
+        if (Float.isNaN(threshold) || threshold < 0 || threshold > 2)
+            return null;
+        return threshold;
     }
 
     /**
@@ -256,6 +340,30 @@ public abstract class Bot extends Thread {
      * Parse a single number argument in [min, max], printing what went wrong and the key usage on failure
      * @return the value, or null when the input is missing or invalid
      */
+    /**
+     * Parse a single duration argument (milliseconds, or with an s/m/h suffix, see {@link Utils#parseDuration})
+     * in [min, max] milliseconds, printing what went wrong and the key usage on failure
+     * @return the duration in milliseconds, or null when the input is missing or invalid
+     */
+    final Long parseDurationArg(String[] input, InputKey key, long min, long max) {
+        if (input == null || input.length != 1) {
+            printInputKeyUsageString(key);
+            return null;
+        }
+        long value = Utils.parseDuration(input[0]);
+        if (value < 0) {
+            Utils.consolePrint("`" + input[0] + "` is not a duration. " + DURATION_HINT);
+            printInputKeyUsageString(key);
+            return null;
+        }
+        if (value < min || value > max) {
+            Utils.consolePrint("`" + input[0] + "` is out of range (" + Utils.formatDuration(min) + " to " + Utils.formatDuration(max) + ")");
+            printInputKeyUsageString(key);
+            return null;
+        }
+        return value;
+    }
+
     final Float parseFloatArg(String[] input, InputKey key, float min, float max) {
         if (input == null || input.length != 1) {
             printInputKeyUsageString(key);
@@ -294,13 +402,18 @@ public abstract class Bot extends Thread {
             if (usage != null && !usage.isEmpty())
                 output.append(" ").append(usage);
             String displayName = inputKey.getFullName();
+            // old full names kept as aliases (they contain spaces) still work but are not listed
+            String aliases = Arrays.stream(inputKey.getAliases()).filter(a -> !a.contains(" ")).collect(Collectors.joining(", "));
             if (displayName != null && !displayName.isEmpty())
-                output.append(" (").append(displayName).append(")");
+                output.append(" (").append(displayName).append(aliases.isEmpty() ? "" : "; also " + aliases).append(")");
+            else if (!aliases.isEmpty())
+                output.append(" (also ").append(aliases).append(")");
             String description = inputKey.getDescription();
             if (description != null && !description.isEmpty())
                 output.append(" - ").append(description);
         }
         output.append("\nKeys can also be typed by their full name, e.g. \"stamina\" or \"add item\"");
+        output.append("\nSee the current values with: bot ").append(getAbbreviation()).append(" status");
         return output.toString();
     }
 
@@ -343,7 +456,42 @@ public abstract class Bot extends Thread {
             Utils.consolePrint(getUsageString());
             return;
         }
-        Utils.consolePrint(inputKey.getDescription());
+        for (String line : describeKey(inputKey, getAbbreviation()))
+            Utils.consolePrint(line);
+        String current = currentValue(inputKey);
+        if (current != null)
+            Utils.consolePrint("Current value: " + current);
+        Utils.consolePrint("See all current settings with: bot " + getAbbreviation() + " status");
+    }
+
+    /**
+     * The lines "info key" prints: the usage, the full name and aliases, and the description
+     */
+    static List<String> describeKey(InputKey inputKey, String botAbbreviation) {
+        List<String> lines = new ArrayList<>();
+        String usage = inputKey.getUsage();
+        lines.add("Usage: bot " + botAbbreviation + " " + inputKey.getName() + (usage != null && !usage.isEmpty() ? " " + usage : ""));
+        StringBuilder names = new StringBuilder();
+        if (inputKey.getFullName() != null && !inputKey.getFullName().isEmpty())
+            names.append(inputKey.getFullName());
+        if (inputKey.getAliases().length > 0)
+            names.append(names.length() > 0 ? "; " : "").append("also typed as: ").append(String.join(", ", inputKey.getAliases()));
+        if (names.length() > 0)
+            lines.add(names.toString());
+        String description = inputKey.getDescription();
+        if (description != null && !description.isEmpty())
+            lines.add(description);
+        return lines;
+    }
+
+    private String currentValue(InputKey inputKey) {
+        if (inputKey == InputKeyBase.t)
+            return Utils.formatDuration(timeout);
+        if (usesStaminaThreshold && inputKey == staminaKey)
+            return formatStamina(staminaThreshold);
+        if (clicksGetter != null && inputKey == clicksKey)
+            return String.valueOf(clicksGetter.getAsInt());
+        return null;
     }
 
     private void handleTimeoutChange(String[] input) {
@@ -351,12 +499,28 @@ public abstract class Bot extends Thread {
             printInputKeyUsageString(InputKeyBase.t);
             return;
         }
-        try {
-            int timeout = Integer.parseInt(input[0]);
-            setTimeout(timeout);
-        } catch (NumberFormatException e) {
-            Utils.consolePrint("Wrong timeout value!");
+        long value = Utils.parseDuration(input[0]);
+        if (value < 0) {
+            Utils.consolePrint("`" + input[0] + "` is not a valid timeout. Give at least " + MIN_TIMEOUT + " ms. " + DURATION_HINT);
+            return;
         }
+        setTimeout((int) Math.min(Integer.MAX_VALUE, value));
+    }
+
+    /**
+     * Register the shared "set clicks" handler under the given key: 1 to MAX_CLICKS, reported
+     * with feedback and shown in the status. The bot keeps the value in its own field
+     */
+    final void registerClicksHandler(InputKey key, IntSupplier getter, IntConsumer setter) {
+        clicksGetter = getter;
+        clicksKey = key;
+        registerInputHandler(key, input -> {
+            Integer value = parseIntArg(input, key, 1, MAX_CLICKS);
+            if (value == null)
+                return;
+            setter.accept(value);
+            reportSetting("Clicks", value);
+        });
     }
 
     /**
@@ -364,25 +528,16 @@ public abstract class Bot extends Thread {
      */
     final void registerStaminaThresholdHandler(InputKey key) {
         usesStaminaThreshold = true;
+        staminaKey = key;
         registerInputHandler(key, input -> {
             if (input == null || input.length != 1) {
                 printInputKeyUsageString(key);
                 return;
             }
-            float threshold;
-            try {
-                threshold = Float.parseFloat(input[0]);
-            } catch (NumberFormatException e) {
-                Utils.consolePrint("`" + input[0] + "` is not a number");
+            Float threshold = parseStaminaThreshold(input[0]);
+            if (threshold == null) {
+                Utils.consolePrint("`" + input[0] + "` is not a valid stamina threshold. Give 0 to 2 (stamina + damage, e.g. 0.9) or a percentage from 3 to 100 (e.g. 90)");
                 printInputKeyUsageString(key);
-                return;
-            }
-            // the threshold is compared with stamina + damage, so values up to 2 are meaningful.
-            // Larger values are taken as percentages: "90" means 0.9
-            if (threshold > 2 && threshold <= 100)
-                threshold /= 100;
-            if (Float.isNaN(threshold) || threshold < 0 || threshold > 2) {
-                Utils.consolePrint("The stamina threshold must be between 0 and 2 (stamina + damage), or a percentage from 3 to 100");
                 return;
             }
             setStaminaThreshold(threshold);
@@ -391,16 +546,16 @@ public abstract class Bot extends Thread {
 
     final void setStaminaThreshold(float s) {
         staminaThreshold = s;
-        Utils.consolePrint("Current threshold for stamina is " + staminaThreshold);
+        reportSetting("Stamina threshold", formatStamina(staminaThreshold));
     }
 
     final void setTimeout(int timeout) {
-        if (timeout < 100) {
-            Utils.consolePrint("Too small timeout!");
-            timeout = 100;
+        if (timeout < MIN_TIMEOUT) {
+            Utils.consolePrint("The timeout must be at least " + MIN_TIMEOUT + " ms, using " + MIN_TIMEOUT + " ms");
+            timeout = MIN_TIMEOUT;
         }
         this.timeout = timeout;
-        Utils.consolePrint("Current timeout is " + timeout + " milliseconds");
+        reportSetting("Timeout", Utils.formatDuration(timeout));
     }
 
     /**
@@ -420,12 +575,23 @@ public abstract class Bot extends Thread {
             if (inputKey.getName().equals(lower))
                 return inputKey;
         }
+        // aliases come after the real key names, so an alias can never hide a key
+        for (InputKey inputKey : inputHandlers.keySet()) {
+            for (String alias : inputKey.getAliases())
+                if (alias.equalsIgnoreCase(lower))
+                    return inputKey;
+        }
         String normalized = normalizeName(key);
         if (normalized.isEmpty()) return null;
         for (InputKey inputKey : inputHandlers.keySet()) {
             String fullName = inputKey.getFullName();
             if (fullName != null && normalizeName(fullName).equals(normalized))
                 return inputKey;
+        }
+        for (InputKey inputKey : inputHandlers.keySet()) {
+            for (String alias : inputKey.getAliases())
+                if (normalizeName(alias).equals(normalized))
+                    return inputKey;
         }
         return null;
     }
@@ -461,13 +627,13 @@ public abstract class Bot extends Thread {
     }
 
     private enum InputKeyBase implements InputKey {
-        t("Timeout", "Set the timeout for bot. The bot will wait for specified time(in milliseconds) after each iteration/update",
+        t("Timeout", "Set how long the bot waits after each iteration/update (at least " + MIN_TIMEOUT + " ms). " + DURATION_HINT,
                 "<milliseconds>"),
         off("Off", "Deactivate the bot",
                 ""),
         pause("Pause", "Pause/resume the bot",
                 ""),
-        info("Info", "Get information about configuration key",
+        info("Info", "Show a key's usage, description and, for timeout, stamina and clicks, its current value",
                 "<key>"),
         status("Status", "Show the bot's current settings",
                 "");
@@ -511,17 +677,26 @@ public abstract class Bot extends Thread {
         default String getUsage() {
             return keyInfo().usage;
         }
+
+        /**
+         * Other names the key can be typed by, e.g. an old name kept so existing keybinds keep working
+         */
+        default String[] getAliases() {
+            return keyInfo().aliases;
+        }
     }
 
     static final class KeyInfo {
         final String fullName;
         final String description;
         final String usage;
+        final String[] aliases;
 
-        KeyInfo(String fullName, String description, String usage) {
+        KeyInfo(String fullName, String description, String usage, String... aliases) {
             this.fullName = fullName;
             this.description = description;
             this.usage = usage;
+            this.aliases = aliases != null ? aliases : new String[0];
         }
     }
 

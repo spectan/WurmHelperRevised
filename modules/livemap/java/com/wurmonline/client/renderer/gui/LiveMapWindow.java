@@ -29,18 +29,27 @@ public class LiveMapWindow extends WWindow {
 	private BufferedImage iconImage;
 	private LiveMapView liveMapView;
 
+	/** Smallest and largest map side in pixels (livemap.properties mapSize); the five 32 px buttons need 160. */
+	public static final int MIN_SIZE = 160, MAX_SIZE = 1024, DEFAULT_SIZE = 256;
+
 	public LiveMapWindow(World world) {
+		this(world, DEFAULT_SIZE);
+	}
+
+	/** @param size side of the map in pixels, clamped to MIN_SIZE..MAX_SIZE */
+	public LiveMapWindow(World world, int size) {
 		super("Live map", false);   // closed at every start; the menu opens it
 		setTitle("Live map");
 		mainPanel = new WurmBorderPanel("Live map");
 
-		this.liveMap = new LiveMap(world, 256);
+		size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, size));
+		this.liveMap = new LiveMap(world, size);
 		resizable = false;
 
 		iconImage = loadIconImage();
 
 		WurmArrayPanel<WButton> buttons = new WurmArrayPanel<WButton>("Live map buttons", WurmArrayPanel.DIR_VERTICAL);
-		buttons.setInitialSize(32, 256, false);
+		buttons.setInitialSize(32, size, false);
 		buttons.addComponent(createButton("+", "Zoom in" , 0, new ButtonListener() {
 
 			@Override
@@ -103,13 +112,13 @@ public class LiveMapWindow extends WWindow {
 
 
 
-		liveMapView = new LiveMapView("Live map", liveMap, 256, 256);
+		liveMapView = new LiveMapView("Live map", liveMap, size, size);
 
 		mainPanel.setComponent(liveMapView, WurmBorderPanel.WEST);
 		mainPanel.setComponent(buttons, WurmBorderPanel.EAST);
 
 		setComponent(mainPanel);
-		setInitialSize(256 + 6 + 32, 256 + 25, false);
+		setInitialSize(size + 6 + 32, size + 25, false);
 		layout();
 		sizeFlags = FlexComponent.FIXED_WIDTH | FlexComponent.FIXED_HEIGHT;
 	}
@@ -163,6 +172,27 @@ public class LiveMapWindow extends WWindow {
 
 	public void toggle() {
 		hud.toggleComponent(this);
+	}
+
+	/** The zoom buttons, for the "livemap zoom" command. */
+	public void zoom(boolean in) {
+		if (in) {
+			liveMap.zoomIn();
+		} else {
+			liveMap.zoomOut();
+		}
+	}
+
+	/** The Flat / 3D / Topo buttons, for the "livemap view" command. */
+	public void setSurfaceView(RenderType type) {
+		liveMap.setRenderer(MapLayer.SURFACE, type);
+	}
+
+	/** A line in the client console. */
+	public void printToConsole(String text) {
+		if (hud != null) {
+			hud.consoleOutput(text);
+		}
 	}
 	
 	public void pick(final PickData pickData, final int xMouse, final int yMouse) {

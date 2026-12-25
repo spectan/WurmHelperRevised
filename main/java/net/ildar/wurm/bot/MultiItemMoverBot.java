@@ -480,7 +480,7 @@ public class MultiItemMoverBot extends Bot
             set.markSent(move.dest, move.itemName);
             if(move.bulk)
             {
-                if(!sendBulk(move.dest, move.sourceId, quantity))
+                if(!BulkItemGetterBot.transferBulk(move.dest, move.sourceId, quantity, false))
                     unanswered++;
             }
             else
@@ -588,35 +588,6 @@ public class MultiItemMoverBot extends Bot
             for(int i = 0; i < ids.length; i++)
                 ids[i] = present.get(i);
             WurmHelper.hud.getWorld().getServerConnection().sendMoveSomeItems(move.dest, ids);
-        }
-    }
-
-    /** One bulk entry -> N into dest, through the quantity question; false when the question never came. */
-    private boolean sendBulk(long dest, long sourceId, int quantity) throws InterruptedException
-    {
-        synchronized(BulkItemGetterBot.bulkLock)
-        {
-            BulkItemGetterBot.currentMoveQuantity = quantity;
-            BulkItemGetterBot.bulkBusy = false;
-            BulkItemGetterBot.closeBMLWindow = true;
-            WurmHelper.hud.getWorld().getServerConnection().sendMoveSomeItems(dest, new long[]{sourceId});
-
-            int sleeps = 0;
-            while(BulkItemGetterBot.closeBMLWindow && sleeps++ < 50)
-                sleep(100);
-            if(BulkItemGetterBot.closeBMLWindow)
-            {
-                BulkItemGetterBot.closeBMLWindow = false;
-                BulkItemGetterBot.currentMoveQuantity = -1;
-                return false;
-            }
-            // the flag was also cleared by an "already busy" reply, not by the question being answered
-            if(BulkItemGetterBot.bulkBusy)
-            {
-                BulkItemGetterBot.currentMoveQuantity = -1;
-                return false;
-            }
-            return true;
         }
     }
 
@@ -887,8 +858,8 @@ public class MultiItemMoverBot extends Bot
 
         private final KeyInfo keyInfo;
 
-        Inputs(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        Inputs(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

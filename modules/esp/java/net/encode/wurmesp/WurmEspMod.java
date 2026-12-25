@@ -67,12 +67,8 @@ Configurable {
     public static CaveDataBuffer _caveBuffer;
     public static NearTerrainDataBuffer _terrainBuffer;
     public static NearTerrainDataBuffer _terrainBuffer2;
-    public static volatile CopyOnWriteArrayList<float[]> _terrain;
-    public static CopyOnWriteArrayList<float[]> _flowerTerrain;
-    public static CopyOnWriteArrayList<float[]> _closeByTerrain;
     public static CopyOnWriteArrayList<float[]> _closeByWalkableTerrain;
     public static CopyOnWriteArrayList<int[]> _tilesHighlightBase;
-    public static CopyOnWriteArrayList<float[]> _tilesHighlightTerrain;
     public static String search;
     public static SEARCHTYPE searchType;
     public static boolean players;
@@ -104,6 +100,19 @@ Configurable {
     public static boolean championmcoloralways;
     public static String[] tilesFlowerSearch;
     public static PickRenderer _pickRenderer;
+    // tile outline colours (0-1 rgb; esp.properties colorTile*), colour-blind safe by default (Okabe-Ito palette)
+    public static float[] colorTileFlat = new float[]{86 / 255.0f, 180 / 255.0f, 233 / 255.0f};      // sky blue
+    public static float[] colorTileSlope = new float[]{230 / 255.0f, 159 / 255.0f, 0.0f};            // orange
+    public static float[] colorTileNotRideable = new float[]{213 / 255.0f, 94 / 255.0f, 0.0f};       // vermillion
+    public static float[] colorTileFlower = new float[]{204 / 255.0f, 121 / 255.0f, 167 / 255.0f};   // reddish purple
+    public static float[] colorTileHighlight = new float[]{240 / 255.0f, 228 / 255.0f, 66 / 255.0f}; // yellow
+    /** Opacity of the close-by, not rideable and flower tile outlines (the planner's highlight stays opaque). */
+    public static float tileAlpha = 0.5f;
+
+    /** The colour with the alpha appended, as the line batches take it. */
+    public static float[] withAlpha(float[] rgb, float alpha) {
+        return new float[]{rgb[0], rgb[1], rgb[2], alpha};
+    }
 
     public void init() {
         logger.log(Level.INFO, "[WurmEspMod] Initializing");
@@ -198,12 +207,8 @@ Configurable {
         _caveBuffer = null;
         _terrainBuffer = null;
         _terrainBuffer2 = null;
-        _terrain = new CopyOnWriteArrayList<float[]>();
-        _flowerTerrain = new CopyOnWriteArrayList<float[]>();
-        _closeByTerrain = new CopyOnWriteArrayList<float[]>();
         _closeByWalkableTerrain = new CopyOnWriteArrayList<float[]>();
         _tilesHighlightBase = new CopyOnWriteArrayList<int[]>();
-        _tilesHighlightTerrain = new CopyOnWriteArrayList<float[]>();
         search = "defaultnosearch";
         searchType = SEARCHTYPE.NONE;
         players = true;

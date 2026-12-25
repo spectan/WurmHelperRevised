@@ -123,6 +123,41 @@ public class BulkItemGetterBot extends Bot
         }
     }
     
+    /**
+     * One bulk entry -> N into dest, through the quantity question (shared by the bots that pull from bulk storage)
+     * @param reportTimeout print a line when the question never came
+     * @return false when the question never came, or the server answered that the item is already busy
+     */
+    static boolean transferBulk(long dest, long sourceId, int quantity, boolean reportTimeout) throws InterruptedException
+    {
+        synchronized(bulkLock)
+        {
+            currentMoveQuantity = quantity;
+            bulkBusy = false;
+            closeBMLWindow = true;
+            WurmHelper.hud.getWorld().getServerConnection().sendMoveSomeItems(dest, new long[]{sourceId});
+
+            int sleeps = 0;
+            while(closeBMLWindow && sleeps++ < 50)
+                Thread.sleep(100);
+            if(closeBMLWindow)
+            {
+                closeBMLWindow = false;
+                currentMoveQuantity = -1;
+                if(reportTimeout)
+                    Utils.consolePrint("Timed out after 5 seconds waiting for the bulk transfer question");
+                return false;
+            }
+            // the flag was also cleared by an "already busy" reply, not by the question being answered
+            if(bulkBusy)
+            {
+                currentMoveQuantity = -1;
+                return false;
+            }
+            return true;
+        }
+    }
+
     void newSpec()
     {
         ItemSpec spec = new ItemSpec();
@@ -204,9 +239,9 @@ public class BulkItemGetterBot extends Bot
         specs.get(selectedSpec).stockQuantity = newQuantity;
         
         if(newQuantity > 0)
-            Utils.consolePrint("Bot will keep at most %d items in stock", newQuantity);
+            reportSetting("Stock quantity", newQuantity);
         else
-            Utils.consolePrint("Bot will keep as many items as possible in target");
+            reportSetting("Stock quantity", "as many as possible");
     }
     
     void setSource(boolean fixed)
@@ -255,7 +290,7 @@ public class BulkItemGetterBot extends Bot
         isc("Select Set", "Choose an item spec to operate on", "<index>"),
         isl("List Sets", "List item specs", ""),
         
-        c("Stock Quantity", "Set quantity of source items to keep stocked in target, 0 to move as many as possible", "<quantity>"),
+        c("Stock Quantity", "Set quantity of source items to keep stocked in target, 0 to move as many as possible. (\"c\" means clicks in most other bots; \"sq\" also works here)", "<quantity>", "sq"),
         ss("Set Source", "Set the source item for chosen spec (in bulk storage) to what the user is currently pointing to", ""),
         ssxy("Source XY", "Find source item(s) for chosen spec from a fixed point at current cursor position", ""),
         st("Set Target", "Set the target item for chosen spec to what the user is currently pointing to", ""),
@@ -263,8 +298,8 @@ public class BulkItemGetterBot extends Bot
 
         private final KeyInfo keyInfo;
 
-        Inputs(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        Inputs(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

@@ -148,6 +148,11 @@ class AreaAssistant {
         } catch (Exception | LinkageError e) {
             // no player yet, or the client changed: plain walking speed
         }
+        return tileMillisFor(speedMod);
+    }
+
+    /** The arithmetic of walkingTileMillis: a missing, non-positive or tiny modifier counts as 1 */
+    static long tileMillisFor(float speedMod) {
         if (!(speedMod > 0.05f))
             speedMod = 1f;
         float metresPerSecond = 0.08f * 24f * speedMod;
@@ -177,7 +182,7 @@ class AreaAssistant {
         if (input == null || input.length == 0) {
             if (areaTourActivated()) {
                 resetAreaTour();
-                Utils.feedback("Area mode is off for " + botName);
+                Bot.reportToggle("Area mode", false, botName);
             } else
                 bot.printInputKeyUsageString(InputKey.area);
             return;
@@ -202,16 +207,16 @@ class AreaAssistant {
         }
         if (areaTourActivated() && tilesForward == height && tilesToRight == width) {
             resetAreaTour();
-            Utils.feedback("Area mode is off for " + botName);
+            Bot.reportToggle("Area mode", false, botName);
         } else if (areaTourActivated()) {
             // keep the start point and the progress, only the bounds change
             height = tilesForward;
             width = tilesToRight;
-            Utils.feedback(String.format("Area mode for %s resized to %d tiles ahead x %d tiles to the right",
+            Bot.reportToggle("Area mode", true, String.format("%s, resized to %d tiles ahead x %d tiles to the right",
                     botName, tilesForward, tilesToRight));
         } else {
             startAreaTour(tilesForward, tilesToRight);
-            Utils.feedback(String.format("Area mode is on for %s: %d tiles ahead x %d tiles to the right",
+            Bot.reportToggle("Area mode", true, String.format("%s, %d tiles ahead x %d tiles to the right",
                     botName, tilesForward, tilesToRight));
         }
     }
@@ -219,14 +224,14 @@ class AreaAssistant {
     private void setAreaModeSpeed(String[] input) {
         if (input != null && input.length == 1 && input[0].equalsIgnoreCase("walk")) {
             this.stepTimeout = 0;
-            Utils.consolePrint("Area mode now moves at the player's walking speed");
+            Bot.reportSetting("Area speed", "walking speed");
             return;
         }
         Float speed = bot.parseFloatArg(input, InputKey.area_speed, 0.01f, 100f);
         if (speed == null)
             return;
         this.stepTimeout = (long) (1000 / speed);
-        Utils.consolePrint(String.format("The speed for area mode was set to %.2f tiles per second", speed));
+        Bot.reportSetting("Area speed", String.format("%.2f tiles per second", speed));
     }
 
     /**
@@ -245,12 +250,12 @@ class AreaAssistant {
     private enum InputKey implements Bot.InputKey {
         area("Area Mode", "Start the area processing mode for an area of the given size, starting from the bottom left corner where the player stands and facing forward. " +
                 "While it is running, the same size (or no arguments) stops it and a different size resizes it", "[<tiles ahead> <tiles to the right>]"),
-        area_speed("Area Speed", "Set the moving speed for area mode in tiles per second (0.01 to 100), or \"walk\" for the player's normal walking speed, which is the default. The digger also walks between tile corners at this speed.", "<tiles per second|walk>");
+        area_speed("Area Speed", "Set the moving speed for area mode in tiles per second (0.01 to 100; 1 tile is 4 meters), or \"walk\" for the player's normal walking speed, which is the default", "<tiles per second|walk>", "areaspeed");
 
         private final Bot.KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new Bot.KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new Bot.KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

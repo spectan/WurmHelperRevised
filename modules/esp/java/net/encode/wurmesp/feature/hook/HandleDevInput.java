@@ -9,6 +9,7 @@ import javassist.CtClass;
 import javassist.NotFoundException;
 import net.encode.wurmesp.WurmEspMod;
 import net.encode.wurmesp.util.ConfigUtils;
+import net.ildar.wurm.modules.Conventions;
 import org.gotti.wurmunlimited.modloader.classhooks.HookManager;
 
 public class HandleDevInput {
@@ -24,89 +25,147 @@ public class HandleDevInput {
         }
     }
 
+    /** The esp switches: the word after "esp", and what the console reply calls it. */
+    private static final String[][] TOGGLES = {
+            {"players", "players"}, {"mobs", "aggro mobs"}, {"animals", "animals"}, {"specials", "specials"},
+            {"items", "items"}, {"uniques", "uniques"}, {"conditioned", "conditioned creatures"}, {"xray", "xray"},
+            {"tilescloseby", "tiles close by"}, {"tilesnotrideable", "not rideable tiles"},
+            {"tilesflower", "flower tiles"}, {"deedsize", "deed size"},
+    };
+
+    private static void say(String text) {
+        WurmEspMod.hud.consoleOutput(text);
+    }
+
+    /** What bare "esp" (or a wrong word after it) prints, one line per entry. */
+    static String[] usage() {
+        StringBuilder names = new StringBuilder();
+        for (String[] t : TOGGLES) {
+            if (names.length() > 0)
+                names.append('|');
+            names.append(t[0]);
+        }
+        return new String[]{
+                "Usage: esp {" + names + "} - switch one on/off",
+                "       esp search {h|m|hm} <name> | esp search off - outline what matches the name",
+                "       esp planner ... - tile planner (\"esp planner\" lists its forms)",
+                "       esp reload - re-read mods/WurmHelper/esp.properties",
+        };
+    }
+
+    private static void printUsage() {
+        for (String line : usage())
+            say(line);
+    }
+
+    private static void printPlannerUsage() {
+        say("Usage: esp planner {n/s/e/w} <tiles> <times> <space>");
+        say("Usage: esp planner square <startX> <startY> <endX> <endY>");
+        say("Usage: esp planner square <radius>");
+        say("Usage: esp planner tile [<tileX> <tileY>]");
+        say("Usage: esp planner clear");
+    }
+
+    /**
+     * The switch a word after "esp" names (its TOGGLES name), or null. Any spelling (case, '-', '_'), plus the
+     * names the window and the config file use: tilesclosebynotrideable, rideable, flowers, champions, deed...
+     */
+    static String toggleName(String word) {
+        String n = Conventions.normalize(word);
+        switch (n) {
+            case "tilesclosebynotrideable": case "notrideable": case "rideable": case "tilesrideable": case "rideabletiles":
+                return "tilesnotrideable";
+            case "flower": case "flowers": case "flowertiles": case "tilesflowers":
+                return "tilesflower";
+            case "conditions": case "condition": case "champions":
+                return "conditioned";
+            case "deed": case "deeds":
+                return "deedsize";
+            case "tiles": case "closeby":
+                return "tilescloseby";
+            case "aggro": case "aggromobs": case "mob":
+                return "mobs";
+            case "player": case "animal": case "special": case "item": case "unique":
+                return n + "s";
+            default:
+                for (String[] t : TOGGLES)
+                    if (t[0].equals(n))
+                        return n;
+                return null;
+        }
+    }
+
+    /** Flips the switch and returns its new state. */
+    private static boolean flip(String name) {
+        switch (name) {
+            case "players": return WurmEspMod.players = !WurmEspMod.players;
+            case "mobs": return WurmEspMod.mobs = !WurmEspMod.mobs;
+            case "animals": return WurmEspMod.animals = !WurmEspMod.animals;
+            case "specials": return WurmEspMod.specials = !WurmEspMod.specials;
+            case "items": return WurmEspMod.items = !WurmEspMod.items;
+            case "uniques": return WurmEspMod.uniques = !WurmEspMod.uniques;
+            case "conditioned": return WurmEspMod.conditioned = !WurmEspMod.conditioned;
+            case "xray": return WurmEspMod.xray = !WurmEspMod.xray;
+            case "tilescloseby": return WurmEspMod.tilescloseby = !WurmEspMod.tilescloseby;
+            case "tilesnotrideable": return WurmEspMod.tilesclosebynotrideable = !WurmEspMod.tilesclosebynotrideable;
+            case "tilesflower": return WurmEspMod.tilesFlower = !WurmEspMod.tilesFlower;
+            case "deedsize": return WurmEspMod.deedsize = !WurmEspMod.deedsize;
+            default: throw new IllegalArgumentException(name);
+        }
+    }
+
+    static String label(String name) {
+        for (String[] t : TOGGLES)
+            if (t[0].equals(name))
+                return t[1];
+        return name;
+    }
+
     public static boolean handleInput(String cmd, String[] data) {
-        if (cmd.equals("esp")) {
+        if (Conventions.sameCommand(cmd, "esp")) {
             if (data.length == 2) {
-                switch (data[1]) {
-                    case "players": {
-                        WurmEspMod.players = !WurmEspMod.players;
-                        WurmEspMod.hud.consoleOutput("ESP players changed to: " + Boolean.toString(WurmEspMod.players));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
-                    case "mobs": {
-                        WurmEspMod.mobs = !WurmEspMod.mobs;
-                        WurmEspMod.hud.consoleOutput("ESP mobs changed to: " + Boolean.toString(WurmEspMod.mobs));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
-                    case "specials": {
-                        WurmEspMod.specials = !WurmEspMod.specials;
-                        WurmEspMod.hud.consoleOutput("ESP specials changed to: " + Boolean.toString(WurmEspMod.specials));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
-                    case "uniques": {
-                        WurmEspMod.uniques = !WurmEspMod.uniques;
-                        WurmEspMod.hud.consoleOutput("ESP uniques changed to: " + Boolean.toString(WurmEspMod.uniques));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
-                    case "conditioned": {
-                        WurmEspMod.conditioned = !WurmEspMod.conditioned;
-                        WurmEspMod.hud.consoleOutput("ESP champions changed to: " + Boolean.toString(WurmEspMod.conditioned));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
-                    case "xray": {
-                        WurmEspMod.xray = !WurmEspMod.xray;
-                        WurmEspMod.hud.consoleOutput("ESP xray changed to: " + Boolean.toString(WurmEspMod.xray));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
-                    case "tilescloseby": {
-                        WurmEspMod.tilescloseby = !WurmEspMod.tilescloseby;
-                        WurmEspMod.hud.consoleOutput("ESP tilescloseby changed to: " + Boolean.toString(WurmEspMod.tilescloseby));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
-                    case "deedsize": {
-                        WurmEspMod.deedsize = !WurmEspMod.deedsize;
-                        WurmEspMod.hud.consoleOutput("ESP deedsize changed to: " + Boolean.toString(WurmEspMod.deedsize));
-                        ConfigUtils.saveProperties("esp");
-                        break;
-                    }
+                String toggle = toggleName(data[1]);
+                if (toggle != null) {
+                    boolean on = flip(toggle);
+                    WurmEspMod.invalidate();
+                    // the reply as before ("ESP players changed to: true"), naming the switch that changed
+                    say("ESP " + label(toggle) + " changed to: " + on);
+                    ConfigUtils.saveProperties("esp");
+                    return true;
+                }
+                switch (Conventions.normalize(data[1])) {
                     case "search": {
-                        WurmEspMod.hud.consoleOutput("Usage: esp search {h/m/hm/off} <name>");
+                        say("Usage: esp search {h|m|hm} <name> | esp search off");
                         break;
                     }
                     case "planner": {
-                        WurmEspMod.hud.consoleOutput("Usage: esp planner {n/s/e/w} <tiles> <times> <space>");
-                        WurmEspMod.hud.consoleOutput("Usage: esp planner square <startX> <startY> <endX> <endY>");
-                        WurmEspMod.hud.consoleOutput("Usage: esp planner square <radius>");
-                        WurmEspMod.hud.consoleOutput("Usage: esp planner tile <tileX> <tileY>");
-                        WurmEspMod.hud.consoleOutput("Usage: esp planner clear");
+                        printPlannerUsage();
                         break;
                     }
                     case "reload": {
                         try {
                             ConfigUtils.loadProperties("esp");
                             ConfigUtils.DoConfig(WurmEspMod.modProperties);
-                            WurmEspMod.hud.consoleOutput("[WurmEspMod] Config Reloaded");
+                            say("[WurmEspMod] Config Reloaded");
                         }
                         catch (Exception e) {
-                            WurmEspMod.hud.consoleOutput("[WurmEspMod] Config reload failed: " + e.getMessage());
+                            say("[WurmEspMod] Config reload failed: " + e.getMessage());
                         }
                         break;
                     }
+                    case "help": {
+                        printUsage();
+                        break;
+                    }
                     default: {
-                        WurmEspMod.hud.consoleOutput("Usage: esp {players|mobs|specials|uniques|conditioned|xray|tilescloseby|deedsize|reload}");
+                        say("esp: unknown setting \"" + data[1] + "\"");
+                        printUsage();
                     }
                 }
                 return true;
             }
             if (data.length > 2) {
-                switch (data[1]) {
+                switch (Conventions.normalize(data[1])) {
                     case "search": {
                         if (data[2].equals("off")) {
                             WurmEspMod.search = "defaultnosearch";
@@ -195,28 +254,22 @@ public class HandleDevInput {
                                 WurmEspMod.hud.consoleOutput("Added planner data. [startX: " + data[3] + "][startY: " + data[4] + "][endX: " + data[5] + "][endY: " + data[6] + "]");
                                 break;
                             }
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner {n/s/e/w} <tiles> <times> <space>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner square <startX> <startY> <endX> <endY>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner square <radius>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner tile <tileX> <tileY>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner clear");
+                            printPlannerUsage();
                         }
                         catch (NumberFormatException e) {
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner {n/s/e/w} <tiles> <times> <space>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner square <startX> <startY> <endX> <endY>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner square <radius>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner tile <tileX> <tileY>");
-                            WurmEspMod.hud.consoleOutput("Usage: esp planner clear");
+                            printPlannerUsage();
                         }
                         break;
                     }
                     default: {
-                        WurmEspMod.hud.consoleOutput("Error.");
+                        say("esp: unknown command \"" + data[1] + "\"");
+                        printUsage();
                     }
                 }
                 return true;
             }
-            WurmEspMod.hud.consoleOutput("Error.");
+            // bare "esp": what it can do
+            printUsage();
             return true;
         }
         return false;

@@ -332,20 +332,30 @@ public class UnfinishedFinisherBot extends Bot {
 
     /** The items in the player's inventory that are the named ingredient (ignoring case and a plural s). */
     private static List<InventoryMetaItem> inventoryMatches(String name) {
-        String wanted = name.toLowerCase();
-        return Utils.getInventoryItems(item -> {
-            String base = Utils.normalizeBaseName(item).toLowerCase();
-            return base.equals(wanted) || base.endsWith("s") && base.substring(0, base.length() - 1).equals(wanted);
-        });
+        return Utils.getInventoryItems(item -> matchesIngredient(item, name));
     }
 
+    /** Used for both the bins and the inventory, so what is pulled is what is then found in the inventory. */
     private static boolean matchesIngredient(InventoryMetaItem item, String name) {
-        String wanted = name.toLowerCase();
-        String base = Utils.normalizeBaseName(item).toLowerCase();
-        if (base.endsWith("s"))
-            base = base.substring(0, base.length() - 1);
-        // the same test as inventoryMatches, so what is pulled is what is then found in the inventory
-        return base.equals(wanted) || ItemSpec.getCanonicalName(item).equalsIgnoreCase(wanted);
+        String base = Utils.normalizeBaseName(item);
+        return ingredientNameMatches(base, name)
+                || !base.isEmpty() && ingredientNameMatches(ItemSpec.getCanonicalName(item), name);
+    }
+
+    /**
+     * True when the names are the same ignoring case and a plural s on either side,
+     * e.g. "small nails" matches "small nails" and "small nail" but not "nails" or "large nails"
+     */
+    static boolean ingredientNameMatches(String itemName, String wanted) {
+        if (itemName == null || wanted == null)
+            return false;
+        String a = itemName.trim().toLowerCase();
+        String b = wanted.trim().toLowerCase();
+        return a.equals(b) || withoutPluralS(a).equals(b) || a.equals(withoutPluralS(b));
+    }
+
+    private static String withoutPluralS(String name) {
+        return name.endsWith("s") ? name.substring(0, name.length() - 1) : name;
     }
 
     /**
@@ -391,28 +401,9 @@ public class UnfinishedFinisherBot extends Bot {
 
     /** One bulk entry -> N into the inventory, through the quantity question; false when the question never came. */
     private boolean sendBulk(long dest, long sourceId, int quantity) throws InterruptedException {
-        synchronized (BulkItemGetterBot.bulkLock) {
-            BulkItemGetterBot.currentMoveQuantity = quantity;
-            BulkItemGetterBot.bulkBusy = false;
-            BulkItemGetterBot.closeBMLWindow = true;
-            WurmHelper.hud.getWorld().getServerConnection().sendMoveSomeItems(dest, new long[]{sourceId});
-
-            int sleeps = 0;
-            while (BulkItemGetterBot.closeBMLWindow && sleeps++ < 50)
-                sleep(100);
-            if (BulkItemGetterBot.closeBMLWindow) {
-                BulkItemGetterBot.closeBMLWindow = false;
-                BulkItemGetterBot.currentMoveQuantity = -1;
-                Utils.consolePrint("Timed out after 5 seconds waiting for the bulk transfer question");
-                return false;
-            }
-            // the flag was also cleared by an "already busy" reply, not by the question being answered
-            if (BulkItemGetterBot.bulkBusy) {
-                BulkItemGetterBot.currentMoveQuantity = -1;
-                return false;
-            }
-        }
-        sleep(500);
+        if (!BulkItemGetterBot.transferBulk(dest, sourceId, quantity, true))
+            return false;
+        sleep(500); // let the items arrive in the inventory
         return true;
     }
 
@@ -433,7 +424,7 @@ public class UnfinishedFinisherBot extends Bot {
         if (value == null)
             return;
         distance = value;
-        Utils.feedback("New search distance is " + distance + " meters");
+        reportSetting("Search distance", distance + " meters");
     }
 
     private void setPullCount(String[] input) {
@@ -441,7 +432,7 @@ public class UnfinishedFinisherBot extends Bot {
         if (value == null)
             return;
         pullCount = value;
-        Utils.feedback("The bot will pull at most " + pullCount + " of an ingredient at a time");
+        reportSetting("Pull count", pullCount + " of an ingredient at a time at most");
     }
 
     private void addBin() {
@@ -466,17 +457,17 @@ public class UnfinishedFinisherBot extends Bot {
     }
 
     private enum Inputs implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold (0 to 1, or a percentage). Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.96 (96%)",
                 "<threshold>"),
         d("Distance", "Set the distance (in meters) the bot should look around the player in search for unfinished items", "<distance>"),
-        c("Pull Count", "Set how many of an ingredient the bot pulls from the bin at a time (it never pulls more than the item still needs)", "<count>"),
-        sb("Set Bin", "Add the bulk storage bin window under the cursor as a place to pull ingredients from", ""),
+        c("Pull Count", "Set how many of an ingredient the bot pulls from the bin at a time (it never pulls more than the item still needs). (\"c\" means clicks in most other bots; \"pull\" also works here)", "<count>", "pull"),
+        sb("Add Bin", "Add the bulk storage bin window under the cursor as a place to pull ingredients from (several can be added)", "", "Set Bin"),
         csb("Clear Bins", "Forget all the bins", "");
 
         private final KeyInfo keyInfo;
 
-        Inputs(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        Inputs(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override

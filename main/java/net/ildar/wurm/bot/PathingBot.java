@@ -198,7 +198,7 @@ public class PathingBot extends Bot
 		else task = "none";
 		lines.add("Task: " + task);
 		lines.add("Butchering: " + onOff(butchering));
-		lines.add("Burying: " + onOff(burying) + " (bury all: " + onOff(buryAll) + ", delay: " + buryDelay + " ms)");
+		lines.add("Burying: " + onOff(burying) + " (bury all: " + onOff(buryAll) + ", delay: " + Utils.formatDuration(buryDelay) + ")");
 		lines.add("Corpse blacklist: " + (blacklistedCorpseNames.isEmpty() ? "empty" : String.join(", ", blacklistedCorpseNames)));
 		lines.add("Repair: " + onOff(repairing));
 		lines.add("Murder blacklist: " + (murderBlacklist.isEmpty() ? "empty" : String.join(", ", murderBlacklist)));
@@ -380,14 +380,14 @@ public class PathingBot extends Bot
 		if(murdering)
 		{
 			murdering = false;
-			Utils.feedback("Murdering is off");
+			reportToggle("Murdering", false);
 			return;
 		}
 
 		// TODO: only target hostile/passive
 
 		if(!checkNoTasksRunning()) return;
-		Utils.feedback("Murdering is on");
+		reportToggle("Murdering", true);
 
 		CreationWindow creationWindow = WurmHelper.hud.getCreationWindow();
 		Object progressBar = Utils.rethrow(() -> Utils.getField(creationWindow, "progressBar"));
@@ -603,7 +603,7 @@ public class PathingBot extends Bot
 		if(task.running)
 		{
 			task.running = false;
-			Utils.feedback("%s is off", task.label);
+			reportToggle(task.label, false);
 			return;
 		}
 
@@ -622,7 +622,7 @@ public class PathingBot extends Bot
 		task.running = true;
 		try
 		{
-			Utils.feedback("%s is on", task.label);
+			reportToggle(task.label, true);
 			final HashSet<Long> ignoredCreatures = new HashSet<>();
 			List<CreatureCellRenderable> creatures;
 			final Cell<CreatureCellRenderable> target = new Cell<>(null);
@@ -1036,7 +1036,7 @@ public class PathingBot extends Bot
 		{
 			butchering = false;
 			butcheringKnife = -10;
-			Utils.feedback("Bot will no longer butcher corpses");
+			reportToggle("Butchering", false);
 			return;
 		}
 		InventoryMetaItem item = Utils.locateToolItem("butchering knife");
@@ -1047,7 +1047,7 @@ public class PathingBot extends Bot
 		}
 		butcheringKnife = item.getId();
 		butchering = true;
-		Utils.feedback("Bot will butcher corpses while murdering");
+		reportToggle("Butchering", true, "while murdering");
 	}
 
 	void toggleBurying()
@@ -1058,7 +1058,7 @@ public class PathingBot extends Bot
 			burying = false;
 			shovel = -10;
 			pickaxe = -10;
-			Utils.feedback("Bot will no longer bury corpses");
+			reportToggle("Burying", false);
 			return;
 		}
 		InventoryMetaItem item = Utils.locateToolItem("shovel");
@@ -1078,27 +1078,22 @@ public class PathingBot extends Bot
 		else
 			pickaxe = item.getId();
 		burying = true;
-		Utils.feedback("Bot will bury corpses while murdering using %s", buryAll ? "\"Bury all\" action" : "normal bury action");
+		reportToggle("Burying", true, "while murdering, " + (buryAll ? "\"Bury all\" action" : "normal bury action"));
 	}
 
 	void toggleBuryAll()
 	{
 		buryAll ^= true;
-		Utils.feedback(
-			"Bot will use %s",
-			buryAll ?
-				"\"Bury all\" action" :
-				"normal bury action (items will spill onto ground!)"
-		);
+		reportToggle("Bury all", buryAll, buryAll ? null : "normal bury action, items will spill onto the ground!");
 	}
 
 	void setBuryDelay(String[] input)
 	{
-		Integer newBuryDelay = parseIntArg(input, Inputs.bud, 0, Integer.MAX_VALUE);
+		Long newBuryDelay = parseDurationArg(input, Inputs.bud, 0, Integer.MAX_VALUE);
 		if(newBuryDelay == null)
 			return;
 		buryDelay = newBuryDelay;
-		Utils.consolePrint("Bot will bury corpses after %d milliseconds", buryDelay);
+		reportSetting("Bury delay", Utils.formatDuration(buryDelay));
 	}
 
 	void addCorpseBlacklist(String[] input)
@@ -1127,7 +1122,7 @@ public class PathingBot extends Bot
 	void toggleRepairing()
 	{
 		repairing = !repairing;
-		Utils.feedback("Bot will " + (repairing ? "repair equipped items while murdering" : "no longer repair equipped items"));
+		reportToggle("Repair", repairing, repairing ? "equipped items, while murdering" : null);
 	}
 
 	void addMurderBlacklist(String[] input)
@@ -1320,13 +1315,13 @@ public class PathingBot extends Bot
 	void toggleAvoidPassives()
 	{
 		avoidPassives = !avoidPassives;
-		Utils.feedback("Bot will " + (avoidPassives ? "only murder hostile creatures" : "murder creatures of any attitude"));
+		reportToggle("Avoid passives", avoidPassives);
 	}
 
 	void toggleAvoidNamed()
 	{
 		avoidNamed = !avoidNamed;
-		Utils.feedback("Bot will " + (avoidNamed ? "not murder named creatures" : "murder named creatures too"));
+		reportToggle("Avoid named", avoidNamed);
 	}
 
 	void onIllegalMessage()
@@ -1346,7 +1341,7 @@ public class PathingBot extends Bot
 
 	static enum Inputs implements Bot.InputKey
 	{
-		speed("Speed", "Set speed at which bot will move, in km/h", "<km/h>"),
+		speed("Speed", "Set speed at which bot will move, in km/h (the area bots' area_speed key uses tiles per second instead; 1 tile is 4 meters, so 1 tile/s is 14.4 km/h)", "<km/h>"),
 		walkto("Walk To", "Walk to given tile coordinates, or to the hovered tile when none are given. Use it again while walking to stop. Needs the bot running", "[<x> <y>]"),
 		follow("Follow", "Follow the player whose name starts with the given text. Without a name it stops following; with a name while following it switches to that player. Needs the bot running", "[<player name>]"),
 		murder("Murder", "Toggle finding and murdering nearby creatures. Needs the bot running", ""),
@@ -1355,7 +1350,7 @@ public class PathingBot extends Bot
 		b("Butchering", "Toggle butchering of corpses on the ground while murdering", ""),
 		bu("Burying", "Toggle burying of corpses on the ground while murdering", ""),
 		bua("Bury All", "Toggle burying corpses with the \"Bury all\" action (default) vs the normal bury action", ""),
-		bud("Bury Delay", "Set the delay before burying corpses (to allow other bots time to move items). Default is 2500", "<milliseconds>"),
+		bud("Bury Delay", "Set the delay before burying corpses (to allow other bots time to move items). Default 2.5s. " + Bot.DURATION_HINT, "<milliseconds>"),
 		bub("Add Corpse Blacklist", "Add keywords (comma separated) to the corpse blacklist. Corpses with names containing them are not buried. " +
 			"\"rift\" is in the blacklist by default", "<keyword>[, <keyword>...]"),
 		bubc("Clear Corpse Blacklist", "Clear the corpse blacklist", ""),
@@ -1368,8 +1363,8 @@ public class PathingBot extends Bot
 
 		private final KeyInfo keyInfo;
 
-		Inputs(String fullName, String description, String usage) {
-			keyInfo = new KeyInfo(fullName, description, usage);
+		Inputs(String fullName, String description, String usage, String... aliases) {
+			keyInfo = new KeyInfo(fullName, description, usage, aliases);
 		}
 
 		@Override

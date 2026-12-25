@@ -32,6 +32,8 @@ public class MinerBot extends Bot {
     private volatile int clicks = 2;
     private volatile boolean shardsCombining;
     private volatile String shards = "rock shard";
+    private final ItemDiscarder shardDiscarder = new ItemDiscarder("Discard shards", shards, "while a mining mode is set and you are underground");
+    private volatile boolean surfaceWarned;
     private volatile String  fuel = "kindling";
     private volatile long fuellingTimeout = 300000;
     private long lastFuelling;
@@ -46,9 +48,10 @@ public class MinerBot extends Bot {
 
     public MinerBot() {
         registerStaminaThresholdHandler(MinerBot.InputKey.s);
-        registerInputHandler(MinerBot.InputKey.c, this::setClicksNumber);
+        registerClicksHandler(MinerBot.InputKey.c, () -> clicks, value -> clicks = value);
         registerInputHandler(MinerBot.InputKey.sc, input -> toggleShardsCombining());
         registerInputHandler(MinerBot.InputKey.scn, this::setCombiningShardsName);
+        registerInputHandler(MinerBot.InputKey.ds, this::handleDiscardShards);
         registerInputHandler(MinerBot.InputKey.fixed, input -> setFixedMiningMode());
         registerInputHandler(MinerBot.InputKey.st, input -> setSelectedTileMiningMode());
         registerInputHandler(MinerBot.InputKey.area, input -> setAreaMiningMode());
@@ -60,6 +63,7 @@ public class MinerBot extends Bot {
         registerInputHandler(MinerBot.InputKey.at, this::addTarget);
         registerInputHandler(MinerBot.InputKey.ati, this::addTargetInventory);
         registerInputHandler(MinerBot.InputKey.atid, this::addTargetById);
+        registerInputHandler(MinerBot.InputKey.ct, input -> clearTargets());
         registerInputHandler(MinerBot.InputKey.sp, input -> setPile());
         registerInputHandler(MinerBot.InputKey.ssm, input -> setSmelter());
         registerInputHandler(MinerBot.InputKey.sft, this::setFuellingTimeout);
@@ -72,7 +76,6 @@ public class MinerBot extends Bot {
 
     @Override
     void describeSettings(List<String> lines) {
-        lines.add("Clicks: " + clicks);
         String mode;
         switch (miningMode) {
             case SelectedTile: mode = "selected tile"; break;
@@ -86,6 +89,7 @@ public class MinerBot extends Bot {
         lines.add("Ore mining: " + onOff(!noOre));
         lines.add("Reinforced walls: " + onOff(reinforced));
         lines.add("Moving: " + onOff(moving));
+        lines.add(shardDiscarder.statusLine());
         lines.add("Shard combining: " + onOff(shardsCombining) + " (shards: " + shards + ")");
         lines.add("Smelting: " + onOff(smelting));
         lines.add("Smelter: " + componentName(smeltingOptions.smelter));
@@ -93,9 +97,9 @@ public class MinerBot extends Bot {
         lines.add("Lump targets: " + (smeltingOptions.containers.isEmpty() ? "none" : smeltingOptions.containers.stream()
                 .map(pair -> pair.getKey() + " (min QL " + String.format("%.2f", pair.getValue()) + ")")
                 .collect(Collectors.joining(", "))));
-        lines.add("Fuel: " + fuel + ", fuelling timeout: " + fuellingTimeout + " ms");
+        lines.add("Fuel: " + fuel + ", fuelling timeout: " + Utils.formatDuration(fuellingTimeout));
         lines.add("Verbose: " + onOff(verbose));
-        lines.add("Pickaxe: " + (pickaxe != null ? pickaxe.getDisplayName() : "auto (looked up on start)"));
+        lines.add(toolLine(pickaxe, "pickaxe"));
     }
 
     private static String componentName(InventoryListComponent component) {
@@ -123,8 +127,32 @@ public class MinerBot extends Bot {
                 + " with QL:" + pickaxe.getQuality()
                 + " DMG:" + pickaxe.getDamage());
         registerEventProcessors();
+        if (miningMode == MiningMode.Unknown)
+            Utils.feedback(noModeMessage());
+        surfaceWarned = false;
+        shardDiscarder.warnOnStart(getClass().getSimpleName());
+        try {
+            mineLoop();
+        } finally {
+            shardDiscarder.flushReport();
+        }
+        if (shardsCombining)
+            dropInventoryShards();
+    }
+
+    static String noModeMessage() {
+        return "Miner: no mining mode set, it waits until you pick one - st, ft, area or fixed";
+    }
+
+    static final String UNDERGROUND_MESSAGE = "Miner only works underground - it waits until you are in a cave";
+
+    private void mineLoop() throws Exception {
         while (isActive()) {
             waitOnPause();
+            boolean underground = WurmHelper.hud.getWorld().getPlayerLayer() < 0;
+            // only while the bot is mining, so it never empties the inventory of a player mining by hand
+            if (miningMode != MiningMode.Unknown && underground && isProgressZero())
+                shardDiscarder.discard();
             if (shardsCombining) {
                 List<InventoryMetaItem> invShards = Utils.getInventoryItems(shards);
 
@@ -233,10 +261,15 @@ public class MinerBot extends Bot {
                 }
             }
 
-            if (WurmHelper.hud.getWorld().getPlayerLayer() >= 0) {
+            if (!underground) {
+                if (!surfaceWarned) {
+                    surfaceWarned = true;
+                    Utils.feedback(UNDERGROUND_MESSAGE);
+                }
                 sleep(timeout);
                 continue;
             }
+            surfaceWarned = false;
             if (canDoWork(staminaThreshold)) {
                 boolean actionTaken = false;
                 if (pickaxe.getDamage() > 10)
@@ -375,8 +408,6 @@ public class MinerBot extends Bot {
             }
             sleep(timeout);
         }
-        if (shardsCombining)
-            dropInventoryShards();
     }
 
     static private boolean isMinableTile(Tiles.Tile type) {
@@ -385,7 +416,13 @@ public class MinerBot extends Bot {
 
     private boolean isMineableWall(Tiles.Tile type) {
         return type.tilename.equals("Cave wall") || type.tilename.equals("Rocksalt") || (type.isOreCave() && !noOre)
-                || (reinforced && type.tilename.startsWith("Reinforced") && type.tilename.endsWith("wall"));
+                || (reinforced && isReinforcedWallName(type.tilename));
+    }
+
+    /** "Reinforced cave wall" and the clad ones, e.g. "Stone brick reinforced cave wall" or "Wood clad reinforced cave wall". */
+    static boolean isReinforcedWallName(String tilename) {
+        String lower = tilename.toLowerCase();
+        return lower.contains("reinforced") && lower.endsWith("wall");
     }
 
     static <K, V> List<Map.Entry<K, V>> snapshotEntries(Map<K, V> map, int maxTries) {
@@ -406,7 +443,7 @@ public class MinerBot extends Bot {
         InventoryMetaItem tool = Utils.selectInventoryTool(VALID_TOOLS);
         if (tool != null) {
             pickaxe = tool;
-            Utils.feedback(this.getClass().getSimpleName() + " will use " + tool.getDisplayName() + " with QL:" + tool.getQuality() + " DMG:" + tool.getDamage());
+            reportSetting("Tool", tool.getDisplayName() + " (QL:" + tool.getQuality() + " DMG:" + tool.getDamage() + ")");
         }
     }
 
@@ -424,7 +461,7 @@ public class MinerBot extends Bot {
         }
 
         direction = newDirection;
-        Utils.feedback("Mining direction is now \"" + direction.abbreviation + "\"");
+        reportSetting("Direction", direction.abbreviation);
     }
 
     private void printCurrentDirection() {
@@ -433,15 +470,15 @@ public class MinerBot extends Bot {
 
     private void toggleVerboseMode() {
         verbose = !verbose;
-        Utils.feedback(getClass().getSimpleName() + " is " + (verbose?"":"not ") + "verbose");
+        reportToggle("Verbose", verbose);
     }
 
     private void setFuellingTimeout(String [] input) {
-        Integer value = parseIntArg(input, MinerBot.InputKey.sft, 1000, 86400000);
+        Long value = parseDurationArg(input, MinerBot.InputKey.sft, 1000, 86400000);
         if (value == null)
             return;
         fuellingTimeout = value;
-        Utils.consolePrint("New fuelling timeout is " + fuellingTimeout + " milliseconds");
+        reportSetting("Fuelling timeout", Utils.formatDuration(fuellingTimeout));
     }
 
     private void setFuelName(String []input) {
@@ -451,7 +488,7 @@ public class MinerBot extends Bot {
             return;
         }
         this.fuel = fuelName;
-        Utils.consolePrint("New fuel name is " + this.fuel);
+        reportSetting("Fuel", this.fuel);
     }
 
     private void addTarget(String []input) {
@@ -498,9 +535,9 @@ public class MinerBot extends Bot {
                 Utils.consolePrint("You should set smelter, pile and containers first!");
                 smelting = false;
             } else
-                Utils.feedback("Smelting is on");
+                reportToggle("Smelting", true);
         } else
-            Utils.feedback("Smelting is off");
+            reportToggle("Smelting", false);
     }
 
     private void toggleMoving() {
@@ -509,52 +546,36 @@ public class MinerBot extends Bot {
             // when the bot is off this is done on start instead
             if (isAlive())
                 Utils.stabilizePlayer();
-            Utils.feedback(getClass().getSimpleName() + " will automatically move forward");
         }
-        else
-            Utils.feedback(getClass().getSimpleName() + " will NOT move automatically");
+        reportToggle("Moving", moving);
     }
 
     private void toggleReinforcedMining() {
         reinforced = !reinforced;
-        if (reinforced)
-            Utils.feedback(getClass().getSimpleName() + " will mine reinforced walls too (only possible on a deed you may mine on)");
-        else
-            Utils.feedback(getClass().getSimpleName() + " will NOT mine reinforced walls");
+        reportToggle("Reinforced walls", reinforced, reinforced ? "only possible on a deed you may mine on" : null);
     }
 
     private void toggleOreMining() {
         noOre = !noOre;
-        if (!noOre)
-            Utils.feedback(getClass().getSimpleName() + " will mine ore tiles too");
-        else
-            Utils.feedback(getClass().getSimpleName() + " will NOT mine ore tiles");
+        reportToggle("Ore mining", !noOre);
     }
 
     private void setFrontTileMiningMode() {
         miningMode = MiningMode.FrontTile;
         errorTiles.clear();
-        Utils.feedback(getClass().getSimpleName() + " will mine the tile in front of you");
+        reportSetting("Mining mode", "tile in front");
     }
 
     private void setAreaMiningMode() {
         miningMode = MiningMode.Area;
         errorTiles.clear();
-        Utils.feedback(getClass().getSimpleName() + " will mine the 3x3 area around you");
+        reportSetting("Mining mode", "3x3 area around player");
     }
 
     private void setSelectedTileMiningMode() {
         miningMode = MiningMode.SelectedTile;
         errorTiles.clear();
-        Utils.feedback(getClass().getSimpleName() + " will mine the selected tile");
-    }
-
-    private void setClicksNumber(String []input) {
-        Integer n = parseIntArg(input, MinerBot.InputKey.c, 1, 10);
-        if (n == null)
-            return;
-        clicks = n;
-        Utils.consolePrint(getClass().getSimpleName() + " will do " + clicks + " clicks each time");
+        reportSetting("Mining mode", "selected tile");
     }
 
     private void setCombiningShardsName(String []input) {
@@ -563,9 +584,13 @@ public class MinerBot extends Bot {
             printInputKeyUsageString(MinerBot.InputKey.scn);
             return;
         }
+        setShardName(name);
+        reportSetting("Shard name", this.shards + " (used by " + MinerBot.InputKey.sc.name() + " and " + MinerBot.InputKey.ds.name() + ")");
+    }
+
+    private void setShardName(String name) {
         this.shards = name;
-        Utils.consolePrint(getClass().getSimpleName() + " will combine " + this.shards
-                + (shardsCombining ? "" : " (shard combining is off, turn it on with \"" + MinerBot.InputKey.sc.name() + "\")"));
+        shardDiscarder.setItemName(name);
     }
 
     private void setFixedMiningMode() {
@@ -580,17 +605,38 @@ public class MinerBot extends Bot {
             fixedTileId = tile.getId();
             miningMode = MiningMode.FixedTile;
             errorTiles.clear();
-            Utils.feedback(getClass().getSimpleName() + " will mine the selected tile and remember it");
+            reportSetting("Mining mode", "fixed tile (id " + fixedTileId + ")");
         } else
             Utils.consolePrint("No tile selected!");
     }
 
+    private void handleDiscardShards(String[] input) {
+        String name = ItemDiscarder.parse(input).name;
+        if (name == null)
+            name = shards;
+        ItemDiscarder.Action action = shardDiscarder.handle(input,
+                "bot m " + MinerBot.InputKey.ds.name() + " " + MinerBot.InputKey.ds.getUsage(),
+                "Discard shards ON: Miner will DESTROY every \"" + name + "\" lying loose in your inventory while a mining mode is set."
+                        + " Turn it off with: bot m " + MinerBot.InputKey.ds.name() + " off",
+                null);
+        // the shard name is shared with combining
+        shards = shardDiscarder.getItemName();
+        if (action == ItemDiscarder.Action.ON && shardsCombining) {
+            shardsCombining = false;
+            Utils.consolePrint("Shard combining was turned off, discarding replaces it");
+        }
+    }
+
     private void toggleShardsCombining() {
         shardsCombining = !shardsCombining;
+        if (shardsCombining && shardDiscarder.isEnabled()) {
+            shardDiscarder.disableQuietly();
+            Utils.consolePrint("Shard discarding was turned off, combining replaces it");
+        }
         if (shardsCombining)
-            Utils.feedback(getClass().getSimpleName() + " will combine the " + shards + " around you");
+            reportToggle("Shard combining", true, "shards: " + shards);
         else {
-            Utils.feedback("Shards combining is off");
+            reportToggle("Shard combining", false);
             // only drop what the running bot picked up
             if (isAlive())
                 dropInventoryShards();
@@ -710,6 +756,11 @@ public class MinerBot extends Bot {
         }
     }
 
+    private void clearTargets() {
+        smeltingOptions.containers.clear();
+        reportSetting("Lump targets", "none");
+    }
+
     private void addSmeltingTarget(long id, String name, float minQuality) {
         smeltingOptions.containers.add(new Pair<>(id, minQuality));
         smeltingOptions.containers.sort(Comparator.comparingDouble(Pair::getValue));
@@ -760,25 +811,27 @@ public class MinerBot extends Bot {
     }
 
     private enum InputKey implements Bot.InputKey {
-        s("Stamina", "Set the stamina threshold (0 to 1). Player will not do any actions if his stamina is lower than specified threshold",
+        s("Stamina", Bot.STAMINA_DESCRIPTION + " Default 0.96 (96%)",
                 "<threshold>"),
-        c("Clicks", "Change the amount of clicks bot will do each time (1 to 10)", "<clicks>"),
+        c("Clicks", Bot.CLICKS_DESCRIPTION + " Default 2", "<clicks>"),
         sc("Shard Combining", "Toggle the combining of shards lying around the player in piles", ""),
-        scn("Shards Name", "Change the name of shards to combine. See \"" + sc.name() + "\" key", "<shards name>"),
+        scn("Shards Name", "Set the shard name used by the \"" + sc.name() + "\" (combine) and \"ds\" (discard) keys. Default \"rock shard\"", "<shards name>"),
+        ds("Discard Shards", "DESTROYS items for good. \"ds on\" or \"ds <name>\" makes the bot destroy every item named exactly as the shard name (default \"rock shard\", a plural s is fine; a name given here also changes the shard name, see \"" + scn.name() + "\") lying loose in your inventory, not in containers, while a mining mode is set; \"ds off\" stops it; \"ds\" alone shows the state. Turning it on turns shard combining off", "[on|off] [<shards name>]"),
         fixed("Fixed Tile", "Set the fixed tile mining mode. Bot will remember selected tile and mine it", ""),
-        st("Selected Tile", "Set the mining mode in which bot will mine currently selected tile", ""),
-        area("Area Mining", "Set the 3x3 area mining mode in which bot will mine the 3x3 area around player (takes no arguments)", ""),
+        st("Selected Tile", "Set the mining mode in which bot will mine currently selected tile", "", "stile"),
+        area("Area Mining", "Set the 3x3 area mining mode in which bot will mine the 3x3 area around player (takes no arguments, unlike the sized area mode of other bots)", "", "area3"),
         ft("Front Tile", "Set the mining mode in which bot will mine a tile in front of a player", ""),
         o("Ore Mining", "Toggle the mining of ore tiles. Enabled by default", ""),
-        r("Reinforced Walls", "Toggle the mining of reinforced cave walls (works on a deed where you may mine them). Disabled by default", ""),
+        r("Reinforced Walls", "Toggle the mining of reinforced cave walls, clad ones included (works on a deed where you may mine them). Disabled by default", "", "rw"),
         m("Moving", "Toggle the automatic moving forward when bot have no work", ""),
-        sm("Smelting", "Toggle the smelting of ores in selected pile. Set the smelter, pile and lump targets first", ""),
+        sm("Smelting", "Toggle the smelting of ores in selected pile. Set the smelter, pile and lump targets first", "", "smelt"),
         at("Add Target", "Add the target (under the mouse cursor) for lumps with provided minimum quality (0-100)", "<min quality>"),
         ati("Add Target Inventory", "Add the target inventory (under the mouse cursor) for lumps with provided minimum quality (0-100)", "<min quality>"),
         atid("Add Target By ID", "Add the target with provided id for lumps with provided minimum quality (0-100)", "<id> <min quality>"),
+        ct("Clear Targets", "Forget all the lump targets", ""),
         sp("Set Pile", "Set a pile (under the mouse cursor) for smelting ores", ""),
         ssm("Set Smelter", "Set a smelter (under the mouse cursor) for smelting ores", ""),
-        sft("Fuel Timeout", "Set a smelter fuelling timeout (in milliseconds) for smelting ores", "<milliseconds>"),
+        sft("Fuel Timeout", "Set how often the smelter is fuelled when smelting ores (1 s to 24 h). Default 5 min. " + Bot.DURATION_HINT, "<milliseconds>"),
         sfn("Fuel Name", "Set a name for the fuel for smelting ores", "<fuel name>"),
         v("Verbose", "Toggle the verbose mode. While verbose bot will show additional info in console", ""),
         dir("Direction", "Set mining direction. Possible directions are: f - forward, u - upward, d - downward. Forward is default direction", "<f|u|d>"),
@@ -786,8 +839,8 @@ public class MinerBot extends Bot {
 
         private final KeyInfo keyInfo;
 
-        InputKey(String fullName, String description, String usage) {
-            keyInfo = new KeyInfo(fullName, description, usage);
+        InputKey(String fullName, String description, String usage, String... aliases) {
+            keyInfo = new KeyInfo(fullName, description, usage, aliases);
         }
 
         @Override
